@@ -25,7 +25,7 @@ import boss_ai  # noqa: E402
 import desk as deskmod  # noqa: E402
 import office  # noqa: E402
 
-VERSION = "0.11"
+VERSION = "0.12"
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBBoss")
 MAFIA_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -325,7 +325,8 @@ NAME_COLORS = ["#e2595b", "#e08a1e", "#2f9e57", "#2b8fd6", "#7b61d9", "#c2479a"]
 HELP = [
     ("🎯 목표", "숨은 취향을 가진 사장님에게 안건마다 제안해서 먼저 결재받기. 채택 수가 많으면 결재왕."),
     ("🚪 들어가기", "왼쪽 사장실 문 앞에서 ↓ 노크 → \"들어와\" 하면 문이 열리고 사장님 앞까지 걸어감.\n"
-                 "사장실에서 나오면 다시 들어갈 때 또 노크."),
+                 "사장실에는 한 번에 한 명만 — 누가 얘기 중이면 \"잠깐, 지금 얘기 중이야\".\n"
+                 "사장실에서 나오면 다시 들어갈 때 또 노크. 들어가서 40초 동안 말 없으면 내보냄."),
     ("📝 제안", "사장님 책상 앞에서 ↓ → 한 줄 입력 → Enter. 안건마다 4분, 1인 5번.\n"
               "다른 사람이 말하는 중이면 줄 서서 기다림. 같은 제안은 기회 차감 없이 돌려보냄."),
     ("🧩 정답 구조", "안건마다 꼭 원하는 것 2개 + 절대 싫은 것 1개 (+ 있으면 좋은 것).\n"

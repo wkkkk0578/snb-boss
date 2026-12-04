@@ -1,14 +1,14 @@
 {
- "version": 11,
- "note": "📄 시말서: 욕한 말도 보이고, 바로 사장실에서 쫓겨남 (1분 채팅 금지는 어디서나)",
+ "version": 12,
+ "note": "🚪 사장실은 한 번에 한 명 — 얘기 중이면 노크해도 못 들어감 · 40초 말 없으면 내보냄",
  "files": {
-  "boss.py": "323f719fb2a049ebae9762e52c2b040bafc91172a5824c5c4272fbe19e099f33",
-  "boss_core.py": "05ed03fe0987022780d1dd404263f100b78a9cee8b925cea0b7598477c2fd228",
+  "boss.py": "426ccd782e27a08bb0e63036b15b16fed40272c316580f18db0932ad6a27bfc2",
+  "boss_core.py": "79a15a91e32618d55d1401a9100b34266bc0c4dba1d61ba354a318108f1517d2",
   "boss_ai.py": "a5920465afcf86531615830c16106e6361f32b7da27e4898c268e9cd2215c0c1",
   "office.py": "222f4abef4cd9661f2a3e3c34c49733315b9279fb694c88d48924c19eb113955",
   "desk.py": "220e371e137ef886a8b96e9601aa0993be456372d315ddece07c6521c6a2e479",
   "launcher.py": "0c941f74c405da5216ee5b6ce153bc59f927fc647f5e3c31a925a638e752ae4e",
   "agendas.json": "964552b36af1f96d021714e362b5534c78565a0a74832ad440caa342e2b38177",
-  "안내.txt": "126f66593cccab0658995966bbe0c466a7aeba1ac5844a04c48e6f6b1fee2fe5"
+  "안내.txt": "196dc67093cf258993df5da0184d47cf608e0d319e2a564e9989f336922240d4"
  }
 }

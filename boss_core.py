@@ -26,6 +26,7 @@ N_AGENDA = 3
 MAX_PLAYERS = 6           # 쿠리만주(사장님) 를 뺀 캐릭터 6종
 MUTE_SEC = 60             # 사장실 안에서 욕하면 시말서 → 채팅 금지
 KNOCK_GAP = 2.0           # 노크 연타 방지
+IDLE_IN = 40              # 사장실에 들어가서 이만큼 제안 안 하면 내보냄 (다른 사람이 못 들어가니까)
 STRESS_NAG = 25           # 잔소리 들으면 스트레스 +
 STRESS_REJECT = 8         # 그냥 반려
 STRESS_SHEET = 20         # 시말서
@@ -129,7 +130,7 @@ class Game:
         self.order = [m["id"] for m in members]
         self.players = {m["id"]: dict(id=m["id"], name=m["name"], ch=m.get("ch"), score=0, used=0, used_total=0,
                                       lock=0.0, mute=0.0, hints=[], stress=0.0, faint=0.0,
-                                      inside=False, knock_t=0.0, nags=0) for m in members}
+                                      inside=False, knock_t=0.0, nags=0, in_t=0.0) for m in members}
         bank = list(agendas if agendas is not None else load_agendas())
         self.agendas = pick_agendas(bank, self.rng)
         self.persona = self.rng.choice(PERSONAS)
@@ -192,6 +193,13 @@ class Game:
             self.set_phase("open", now)
             self.line("sys", "📝 사장님 앞으로 걸어가서 ↓ 키를 누르면 제안할 수 있어요.")
         elif ph == "open":
+            for p in self.players.values():                      # 들어와서 말없이 버티면 내보냄
+                busy = (self.judging and self.judging["pid"] == p["id"]) or any(q[0] == p["id"] for q in self.queue)
+                if p["inside"] and not busy and now - p["in_t"] > IDLE_IN:
+                    p["inside"] = False
+                    p["lock"] = max(p["lock"], now + 3)
+                    self.boss_say("할 말 없으면 나가 줘. 다음 사람 기다려.")
+                    self.line("priv", f"🚪 {IDLE_IN}초 동안 제안이 없어서 사장실에서 나왔어요.", to=p["id"])
             if not self.judging and self.queue:
                 self.start_judge(now)
             all_out = all(p["used"] >= MAX_TRY for p in self.players.values())
@@ -317,11 +325,13 @@ class Game:
             return self.sheet(p, now, "제안")
         self.line("say", text, pid, p["name"])
         if norm(text) in self.heard:
+            p["in_t"] = now
             self.boss_say("그거 아까 들었는데?")
             self.line("priv", "같은 제안은 기회가 차감되지 않아요.", to=pid)
             self.fx("dup", pid)
             return
         self.heard.append(norm(text))
+        p["in_t"] = now
         self.queue.append((pid, text))
         if self.judging or len(self.queue) > 1:
             self.line("priv", f"🚶 줄 섰어요 (앞에 {len(self.queue) - 1 + bool(self.judging)}명)", to=pid)
@@ -373,14 +383,17 @@ class Game:
             reply, ok = "방금 나갔잖아. 좀 더 생각하고 와.", False
         elif p["used"] >= MAX_TRY:
             reply, ok = "또 왔어? 이번 건은 그만하자.", False
-        elif self.judging and self.judging["pid"] != pid and not self.queue_has_room():
-            reply, ok = "잠깐, 지금 얘기 중이야.", False
+        elif self.busy_with() not in (None, pid):            # 🚪 다른 사람이 안에 있거나 얘기 중이면 못 들어감
+            reply, ok = self.rng.choice(["잠깐, 지금 얘기 중이야.", "지금 손님 있어. 이따 와.", "좀 기다려 봐, 얘기 중이야."]), False
         else:
             reply, ok = self.rng.choice(["들어와.", "네~ 들어와요.", "어, 들어와."]), True
 
         def answer(t):
+            nonlocal ok, reply
+            if ok and self.busy_with() not in (None, pid):    # 1초 사이에 다른 사람이 먼저 들어갔으면
+                ok, reply = False, "어, 잠깐만. 지금 얘기 중이야."
             if ok and self.phase == "open":
-                p["inside"] = True
+                p["inside"], p["in_t"] = True, t
                 self.fx("enter", pid)
             self.boss_say(reply)
             if not ok:
@@ -390,6 +403,15 @@ class Game:
 
     def queue_has_room(self):
         return len(self.queue) < 3
+
+    def busy_with(self):
+        """사장실을 쓰고 있는 사람 (안에 있거나, 판정 중이거나, 줄에 있음) → pid / None."""
+        if self.judging:
+            return self.judging["pid"]
+        for p in self.players.values():
+            if p["inside"]:
+                return p["id"]
+        return self.queue[0][0] if self.queue else None
 
     def go_out(self, pid):
         p = self.players.get(pid)
@@ -406,6 +428,7 @@ class Game:
 
     def faint(self, p, now):
         p["faint"] = now + FAINT_SEC
+        p["inside"] = False
         p["lock"] = max(p["lock"], now + FAINT_SEC + THINK_LOCK)
         p["stress"] = 50.0
         self.queue = [q for q in self.queue if q[0] != p["id"]]
