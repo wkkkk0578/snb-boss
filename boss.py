@@ -25,7 +25,7 @@ import boss_ai  # noqa: E402
 import desk as deskmod  # noqa: E402
 import office  # noqa: E402
 
-VERSION = "0.13"
+VERSION = "0.14"
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBBoss")
 MAFIA_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -784,9 +784,9 @@ class App:
         if self.view:
             self.do_act("say", text)
         else:
-            self.net.send(dict(t="lchat", id=self.me, nick=self.nick, x=text[:200]))
-            self.add_line("say", text[:200], self.nick, True)
-            self.desk.say(self.me, text[:200])
+            self.net.send(dict(t="lchat", id=self.me, nick=self.nick, x=text[:300]))
+            self.add_line("say", text[:300], self.nick, True)
+            self.desk.say(self.me, text[:300])
 
     def do_act(self, kind, text=None):
         inside = self.desk.inside() if kind == "say" else None
@@ -955,8 +955,8 @@ class App:
             return
         if t == "lchat":
             if not self.view:
-                self.add_line("say", str(m.get("x", ""))[:200], str(m.get("nick", "?"))[:10])
-                self.desk.say(m.get("id"), str(m.get("x", ""))[:200])
+                self.add_line("say", str(m.get("x", ""))[:300], str(m.get("nick", "?"))[:10])
+                self.desk.say(m.get("id"), str(m.get("x", ""))[:300])
             return
         if self.host:
             self.host.handle(m)

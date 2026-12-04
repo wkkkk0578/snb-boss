@@ -106,10 +106,10 @@ def _prompt(agenda, text, past, persona):
         "- hint: 그 조건에 대한 사장님 속마음, 반말 혼잣말 한두 문장. 조건을 그대로 말하지 말고 돌려서. "
         "제안 내용을 살짝 언급하며 시작하면 좋음. 한 번에 정답 전체를 말하지 말 것.\n"
         "- 이 직원에게 이미 준 힌트와 같은 조건이면 다른 각도로 말할 것.\n"
-        "- public: 다른 직원들도 듣는 짧은 한마디 (12자 이내, 힌트 내용은 빼고). 예: 음… 다음. / 흠, 글쎄.\n"
-        "- yes_line: 모든 필수 조건을 만족할 때 할 채택 대사 (20자 이내). 아니면 빈 문자열.\n"
+        "- public: 다른 직원들도 듣는 짧은 한마디 (25자 이내, 힌트 내용은 빼고). 예: 음… 다음. / 흠, 글쎄.\n"
+        "- yes_line: 모든 필수 조건을 만족할 때 할 채택 대사 (40자 이내). 아니면 빈 문자열.\n"
         "- weird: 아젠다와 상관없거나, 장난·말이 안 되는 제안이면 true. 진지하게 고민한 제안이면 false.\n"
-        "- nag: weird 가 true 일 때 모두가 듣는 사장님 잔소리 한두 문장 (40자 이내, 꼰대스럽지만 욕·비하 없이). 아니면 빈 문자열.\n\n"
+        "- nag: weird 가 true 일 때 모두가 듣는 사장님 잔소리 한두 문장 (80자 이내, 꼰대스럽지만 욕·비하 없이). 아니면 빈 문자열.\n\n"
         f"[이 직원에게 이미 준 힌트]\n{hist}\n\n"
         "판정 결과는 반드시 verdict 도구로만 제출할 것."
     )
@@ -126,9 +126,9 @@ def _parse(d, agenda):
     res = {k: v for k, v in (d.get("results") or {}).items() if k in ids and v in ("met", "violated", "unrelated")}
     if len(res) != len(ids):
         raise ValueError("조건 결과가 빠짐")
-    return dict(results=res, public=str(d.get("public", ""))[:30], hint=str(d.get("hint", ""))[:140],
-                hint_cond=d.get("hint_cond") if d.get("hint_cond") in ids else "", yes_line=str(d.get("yes_line", ""))[:40],
-                weird=bool(d.get("weird")), nag=str(d.get("nag", ""))[:80])
+    return dict(results=res, public=str(d.get("public", ""))[:60], hint=str(d.get("hint", ""))[:300],
+                hint_cond=d.get("hint_cond") if d.get("hint_cond") in ids else "", yes_line=str(d.get("yes_line", ""))[:80],
+                weird=bool(d.get("weird")), nag=str(d.get("nag", ""))[:160])
 
 
 def _tool(agenda):

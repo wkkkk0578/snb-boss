@@ -307,7 +307,7 @@ class Game:
     # ------------------------------------------------ 행동
     def propose(self, pid, text, now):
         p = self.players.get(pid)
-        text = re.sub(r"\s+", " ", (text or "")).strip()[:80]
+        text = re.sub(r"\s+", " ", (text or "")).strip()[:200]   # 제안 최대 200자
         if not p or not text:
             return
         if self.phase != "open":
@@ -346,7 +346,7 @@ class Game:
     def say(self, pid, text, now=None, inside=None):
         """inside: 말한 사람 캐릭터가 사장실 안에 있나 (그 사람 PC 가 알려 줌). 밖에선 욕해도 됨."""
         p = self.players.get(pid)
-        text = (text or "").strip()[:200]
+        text = (text or "").strip()[:300]                       # 채팅 최대 300자
         now = now or time.time()
         if not p or not text:
             return

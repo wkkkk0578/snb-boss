@@ -168,8 +168,8 @@ def bubble_img(text, kind="say", tier=None):
             else:
                 cur, cw = cur + u, cw + uw
     lines = lines + [cur]
-    if len(lines) > 5:                                        # 너무 길면 … 로 (보통은 미리 두 마디로 나뉨)
-        lines = lines[:5]
+    if len(lines) > 8:                                        # 너무 길면 … 로 (보통은 미리 두 마디로 나뉨)
+        lines = lines[:8]
         lines[-1] = lines[-1][:-1] + "…"
     lw = [sum(text_w(t, e, f, es) for t, e in runs(l)) for l in lines]
     tw = max(lw + [0]) / SC["v"]
@@ -1083,11 +1083,11 @@ class Avatar:
         return keys or ["서있기"]
 
     def say(self, text, kind="say", sec=6.0):
-        self.bubble, self.bubble_kind = text[:120], kind
+        self.bubble, self.bubble_kind = text[:300], kind
         self.say_t = time.time()
         if self.alive:
             self.hop_t = self.tick
-        self.bubble_until = time.time() + min(9.0, sec + len(text) * 0.05)
+        self.bubble_until = time.time() + min(14.0, sec + len(text) * 0.06)
 
     def jump(self):
         if self.alive and self.y == 0 and self.state != "jump":

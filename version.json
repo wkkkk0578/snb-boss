@@ -1,14 +1,14 @@
 {
- "version": 13,
- "note": "📋 안건 32개로 확대 (기획 업무 25 · 가벼운 7) · 최근 나온 안건은 한동안 안 나옴",
+ "version": 14,
+ "note": "💬 말 수 제한 늘림 (제안 200자 · 채팅 300자 · 사장님 힌트·잔소리 더 길게 · 말풍선 8줄)",
  "files": {
-  "boss.py": "fbc9bef71b08c5d970695cae0356c73641702f646e50fb32e282fdd6bcb51919",
-  "boss_core.py": "d3e6991f5d447c469d142669a44df229df33b4c52ceeffb6a4c9afa7c87e8d8a",
-  "boss_ai.py": "a5920465afcf86531615830c16106e6361f32b7da27e4898c268e9cd2215c0c1",
+  "boss.py": "410c799b139232d2c7915d1922548f17b42ea97fc3ed45fc907eae6d3185d9d3",
+  "boss_core.py": "26d3320ed187a022fd71e64abb4d83a0b7bf1bad65e842d1a4eb6c7ea217ae24",
+  "boss_ai.py": "ab5ce525534ae3ced0a6a1dc88b3e18af9323870d49bee3e5cda72b350113eab",
   "office.py": "222f4abef4cd9661f2a3e3c34c49733315b9279fb694c88d48924c19eb113955",
-  "desk.py": "220e371e137ef886a8b96e9601aa0993be456372d315ddece07c6521c6a2e479",
+  "desk.py": "025e5a6bd81a83dd65ed759bf68f931bcf8ba2d6401d483ef9a3f12c5d2a27bf",
   "launcher.py": "0c941f74c405da5216ee5b6ce153bc59f927fc647f5e3c31a925a638e752ae4e",
   "agendas.json": "5b51a47f9df6b8012b8911ce70edb593ab1c05f1f5627bd372fd8b6bfb895da2",
-  "안내.txt": "7e556dd714eb2196ad230bff71a429f6645e083ad74d276164b60079602969ce"
+  "안내.txt": "02792852719749198eb3653c9295c8f25fbef8df9c722f5736d5ba3f621eca8b"
  }
 }
