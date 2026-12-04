@@ -102,13 +102,18 @@ def roll_agenda(a, rng):
     return dict({k: v for k, v in a.items() if k != "pool"}, conds=conds)
 
 
-def pick_agendas(bank, rng, n=None):
-    """한 판 안건 n 개 — 업무(기획) 안건 위주, 회식·워크숍 같은 가벼운 안건은 많아야 1개."""
+def pick_agendas(bank, rng, n=None, recent=()):
+    """한 판 안건 n 개 — 업무(기획) 안건 위주, 회식·워크숍 같은 가벼운 안건은 많아야 1개.
+    recent: 최근 판들에 나온 안건 id — 될 수 있으면 다시 안 나오게 뒤로 미룸."""
     n = n or N_AGENDA
+    recent = list(recent)
     work = [a for a in bank if a.get("kind", "work") == "work"]
     fun = [a for a in bank if a.get("kind") == "fun"]
     rng.shuffle(work)
     rng.shuffle(fun)
+    age = lambda a: (len(recent) - recent.index(a["id"])) if a["id"] in recent else 10 ** 6   # 안 나온 것 먼저
+    work.sort(key=lambda a: -age(a))
+    fun.sort(key=lambda a: -age(a))
     k_fun = 1 if (fun and rng.random() < 0.6) or len(work) < n else 0
     out = work[:n - k_fun] + fun[:k_fun]
     rng.shuffle(out)
@@ -125,14 +130,15 @@ def norm(t):
 
 
 class Game:
-    def __init__(self, members, now, api_key="", model=boss_ai.MODEL_BIG, agendas=None, rng=None, notify=None):
+    def __init__(self, members, now, api_key="", model=boss_ai.MODEL_BIG, agendas=None, rng=None, notify=None,
+                 recent=()):
         self.rng = rng or random.Random()
         self.order = [m["id"] for m in members]
         self.players = {m["id"]: dict(id=m["id"], name=m["name"], ch=m.get("ch"), score=0, used=0, used_total=0,
                                       lock=0.0, mute=0.0, hints=[], stress=0.0, faint=0.0,
                                       inside=False, knock_t=0.0, nags=0, in_t=0.0) for m in members}
         bank = list(agendas if agendas is not None else load_agendas())
-        self.agendas = pick_agendas(bank, self.rng)
+        self.agendas = pick_agendas(bank, self.rng, recent=recent)
         self.persona = self.rng.choice(PERSONAS)
         self.api_key, self.model = api_key, model
         self.notify = notify or (lambda msg: None)       # 방장 화면 알림 (모델 실패 등)

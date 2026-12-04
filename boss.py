@@ -25,12 +25,13 @@ import boss_ai  # noqa: E402
 import desk as deskmod  # noqa: E402
 import office  # noqa: E402
 
-VERSION = "0.12"
+VERSION = "0.13"
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBBoss")
 MAFIA_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
 LOGDIR = os.path.join(APPDIR, "logs")
-STATS = os.path.join(APPDIR, "my_stats.json")      # 🧠 내 추리력 전적 (내 PC — 누가 방장이든 이어짐)
+STATS = os.path.join(APPDIR, "my_stats.json")
+RECENT = os.path.join(APPDIR, "recent_agendas.json")   # 방장 PC: 최근에 나온 안건 (다음 판엔 덜 나오게)      # 🧠 내 추리력 전적 (내 PC — 누가 방장이든 이어짐)
 ERRLOG = os.path.join(APPDIR, "error.log")
 APP_NAME = "아기새 채팅방"                     # 🐣 바깥에 보이는 이름은 마피아와 같은 위장 이름
 PLAYER_CHARS = [c for c in deskmod.ALL_CHARS if c != office.BOSS_CH]
@@ -254,8 +255,10 @@ class Host:
         hs = self.humans()
         mem = [dict(id=h, name=self.nick_of(h), ch=self.members[h].get("ch")) for h in hs]
         self.gid = uuid.uuid4().hex[:8]
+        recent = read_json(RECENT, [])
         self.game = core.Game(mem, time.time(), api_key=self.api_key, model=self.model,
-                              notify=self.notices.append)
+                              notify=self.notices.append, recent=recent)
+        write_json(RECENT, (recent + [a["id"] for a in self.game.agendas])[-15:])
         if not self.game.agendas:
             self.game = None
             self.notices.append("🚨 agendas.json 을 못 읽어서 시작할 수 없어요.")

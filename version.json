@@ -1,14 +1,14 @@
 {
- "version": 12,
- "note": "🚪 사장실은 한 번에 한 명 — 얘기 중이면 노크해도 못 들어감 · 40초 말 없으면 내보냄",
+ "version": 13,
+ "note": "📋 안건 32개로 확대 (기획 업무 25 · 가벼운 7) · 최근 나온 안건은 한동안 안 나옴",
  "files": {
-  "boss.py": "426ccd782e27a08bb0e63036b15b16fed40272c316580f18db0932ad6a27bfc2",
-  "boss_core.py": "79a15a91e32618d55d1401a9100b34266bc0c4dba1d61ba354a318108f1517d2",
+  "boss.py": "fbc9bef71b08c5d970695cae0356c73641702f646e50fb32e282fdd6bcb51919",
+  "boss_core.py": "d3e6991f5d447c469d142669a44df229df33b4c52ceeffb6a4c9afa7c87e8d8a",
   "boss_ai.py": "a5920465afcf86531615830c16106e6361f32b7da27e4898c268e9cd2215c0c1",
   "office.py": "222f4abef4cd9661f2a3e3c34c49733315b9279fb694c88d48924c19eb113955",
   "desk.py": "220e371e137ef886a8b96e9601aa0993be456372d315ddece07c6521c6a2e479",
   "launcher.py": "0c941f74c405da5216ee5b6ce153bc59f927fc647f5e3c31a925a638e752ae4e",
-  "agendas.json": "964552b36af1f96d021714e362b5534c78565a0a74832ad440caa342e2b38177",
-  "안내.txt": "196dc67093cf258993df5da0184d47cf608e0d319e2a564e9989f336922240d4"
+  "agendas.json": "5b51a47f9df6b8012b8911ce70edb593ab1c05f1f5627bd372fd8b6bfb895da2",
+  "안내.txt": "7e556dd714eb2196ad230bff71a429f6645e083ad74d276164b60079602969ce"
  }
 }
