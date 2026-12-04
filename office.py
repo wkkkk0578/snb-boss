@@ -1,0 +1,350 @@
+# -*- coding: utf-8 -*-
+"""S&B 사장님 설득하기 — 사무실 무대.
+
+desk.py(마피아와 같은 바탕화면 엔진) 의 Desk 를 상속해 무대를 사무실로 바꾼다.
+    [ 사장님 책상 ]   [ 문 ]   [ 사원 책상 · 사원 책상 · … ]
+     왼쪽 끝          가운데         오른쪽
+- 캐릭터가 혼자 돌아다니지 않음 (사람이 움직일 때만)
+- force: 강제로 보내는 자리 (pid → "seat" / "boss" / "door" / "front"). 그동안 키 조작 잠김
+- hidden: 문으로 나가서 안 보이는 캐릭터
+- 앉기: 책상 그림이 캐릭터 앞에 겹쳐 하반신을 가림 (스프라이트는 '서있기' 그대로)
+- 사장실: 문 왼쪽이 사장실. 밖에서는 노크(↓)해서 허락받아야 문을 지나갈 수 있음 (can_enter)
+- 쓰러짐: fainted 에 있는 캐릭터는 옆으로 누운 자세 + 제자리
+"""
+import math
+import time
+
+from PIL import Image
+
+import desk as D
+from desk import SIZE, GAP, SC, INK, px, smooth, font, Win
+
+BOSS = "boss"
+BOSS_CH = "쿠리만주"
+
+WOOD = (196, 150, 104, 255)
+WOOD_DK = (150, 108, 70, 255)
+BOSS_WOOD = (128, 82, 52, 255)
+BOSS_WOOD_DK = (92, 56, 34, 255)
+DOOR = (226, 214, 196, 255)
+DOOR_DK = (60, 44, 36, 255)
+
+
+# ---------------------------------------------------------------- 소품 그림
+def desk_img(boss=False):
+    """책상 (앞에서 본 모습). 사장님 책상은 크고 진하며 명패가 있음."""
+    w, h = (SIZE * 1.55, SIZE * 0.6) if boss else (SIZE * 1.15, SIZE * 0.5)
+    top, body = (BOSS_WOOD, BOSS_WOOD_DK) if boss else (WOOD, WOOD_DK)
+
+    def dr(g, k):
+        g.rounded_rectangle((0, 0, w * k - 1, 9 * k), 3 * k, fill=INK)
+        g.rounded_rectangle((2 * k, 2 * k, w * k - 3 * k, 7 * k), 2 * k, fill=top)
+        g.rectangle((5 * k, 8 * k, w * k - 6 * k, h * k - 1), fill=INK)
+        g.rectangle((7 * k, 8 * k, w * k - 8 * k, h * k - 1), fill=body)
+        dw = w * 0.36                                          # 서랍
+        g.rounded_rectangle(((w - dw - 12) * k, 13 * k, (w - 12) * k, (h - 4) * k), 2 * k, outline=INK, width=int(1.6 * k))
+        g.ellipse(((w - 12 - dw / 2 - 2) * k, (h / 2 + 4) * k, (w - 12 - dw / 2 + 2) * k, (h / 2 + 8) * k), fill=INK)
+        if boss:                                               # 명패
+            g.rounded_rectangle((12 * k, -1, 44 * k, 8 * k), 2 * k, fill=(230, 190, 70, 255), outline=INK, width=int(1.2 * k))
+    im = smooth(w, h, dr)
+    if boss:
+        from PIL import ImageDraw
+        ImageDraw.Draw(im).text((px(28), px(3.5)), "사장", font=font(6.5 * SC["v"]), fill=INK, anchor="mm")
+    return im
+
+
+def boss_desk_img():
+    """사장님 책상: 짙은 원목 + 금테 + 초록 갓 스탠드 + 서류 + 명패."""
+    w, h = SIZE * 1.9, SIZE * 0.62
+    gold = (214, 172, 72, 255)
+
+    def dr(g, k):
+        # 스탠드 (책상 위, 오른쪽)
+        lx = w - 18
+        g.line([(lx * k, -1), (lx * k, 9 * k)], fill=INK, width=int(2 * k))
+        g.chord(((lx - 9) * k, -9 * k, (lx + 9) * k, 5 * k), 180, 360, fill=(58, 140, 92, 255), outline=INK, width=int(1.4 * k))
+        # 상판
+        g.rounded_rectangle((0, 8 * k, w * k - 1, 18 * k), 4 * k, fill=INK)
+        g.rounded_rectangle((2 * k, 10 * k, w * k - 3 * k, 16 * k), 3 * k, fill=BOSS_WOOD)
+        g.line([(4 * k, 15 * k), (w * k - 5 * k, 15 * k)], fill=gold, width=int(1.2 * k))
+        # 몸통 + 금테 패널
+        g.rectangle((4 * k, 17 * k, w * k - 5 * k, h * k - 1), fill=INK)
+        g.rectangle((6 * k, 17 * k, w * k - 7 * k, h * k - 1), fill=BOSS_WOOD_DK)
+        for x0 in (12, w / 2 + 4):
+            g.rounded_rectangle((x0 * k, 22 * k, (x0 + w / 2 - 16) * k, (h - 4) * k), 2 * k, outline=gold, width=int(1.4 * k))
+        # 서류 더미 (왼쪽)
+        for i in range(3):
+            g.rectangle(((8 + i) * k, (3 - i * 2.2) * k, (26 + i) * k, (9 - i * 2.2) * k), fill=(250, 248, 240, 255),
+                        outline=(150, 140, 130, 255), width=int(1 * k))
+        # 명패 (가운데)
+        g.rounded_rectangle(((w / 2 - 16) * k, 1 * k, (w / 2 + 16) * k, 9 * k), 2 * k, fill=gold, outline=INK, width=int(1.2 * k))
+    im = smooth(w, h + 10, lambda g, k: dr_shift(g, k, dr))
+    from PIL import ImageDraw
+    ImageDraw.Draw(im).text((im.width / 2, px(15)), "사 장", font=font(6.5 * SC["v"]), fill=INK, anchor="mm")
+    return im
+
+
+def dr_shift(g, k, dr):
+    """그림을 아래로 10 만큼 내려 그림 (스탠드 갓이 위로 삐져나오게)."""
+    class G:
+        def __getattr__(_, name):
+            fn = getattr(g, name)
+
+            def call(xy, *a, **kw):
+                return fn(_sh(xy, k), *a, **kw)
+            return call
+    G.line = lambda _, xy, **kw: g.line(_sh(xy, k), **kw)
+    dr(G(), k)
+
+
+def _sh(xy, k):
+    off = 10 * k
+    if isinstance(xy, (list, tuple)) and xy and isinstance(xy[0], (list, tuple)):
+        return [(x, y + off) for x, y in xy]
+    x0, y0, x1, y1 = xy
+    return (x0, y0 + off, x1, y1 + off)
+
+
+def chair_img():
+    """사장님 의자: 높은 등받이 가죽 의자 (캐릭터 뒤)."""
+    w, h = SIZE * 1.05, SIZE * 1.25
+    leather, dark = (120, 40, 44, 255), (84, 24, 28, 255)
+
+    def dr(g, k):
+        g.rounded_rectangle((0, 0, w * k - 1, h * k - 1), 16 * k, fill=INK)
+        g.rounded_rectangle((3 * k, 3 * k, w * k - 4 * k, h * k - 4 * k), 14 * k, fill=leather)
+        g.rounded_rectangle((9 * k, 9 * k, w * k - 10 * k, h * k * .72), 10 * k, fill=dark)
+        for i in range(2):                                    # 단추 (체스터필드)
+            for j in range(3):
+                cx, cy = (w * (.3 + .2 * j)) * k, (h * (.22 + .2 * i)) * k
+                g.ellipse((cx - 2 * k, cy - 2 * k, cx + 2 * k, cy + 2 * k), fill=(200, 160, 90, 255))
+    return smooth(w, h, dr)
+
+
+def door_img(opened=False):
+    w, h = SIZE * 1.0, SIZE * 1.55
+
+    def dr(g, k):
+        g.rectangle((0, 0, w * k - 1, h * k - 1), fill=INK)
+        g.rectangle((3 * k, 3 * k, w * k - 4 * k, h * k - 1), fill=DOOR_DK if opened else DOOR)
+        if opened:                                               # 열린 문짝 (왼쪽으로 젖혀짐)
+            g.polygon([(3 * k, 3 * k), (13 * k, 9 * k), (13 * k, h * k - 1), (3 * k, h * k - 1)], fill=DOOR)
+            g.line([(13 * k, 9 * k), (13 * k, h * k - 1)], fill=INK, width=int(1.6 * k))
+        else:
+            for y0, y1 in ((10, h * .45), (h * .52, h - 8)):    # 패널 두 칸
+                g.rounded_rectangle((10 * k, y0 * k, (w - 10) * k, y1 * k), 3 * k, outline=(180, 160, 136, 255),
+                                    width=int(1.8 * k))
+            g.ellipse(((w - 16) * k, (h * .5 - 3) * k, (w - 10) * k, (h * .5 + 3) * k), fill=(214, 168, 60, 255),
+                      outline=INK, width=int(1.2 * k))
+    return smooth(w, h, dr)
+
+
+def sign_img(text):
+    """문 위 작은 표지판."""
+    f = font(9 * SC["v"])
+    tw = f.getlength(text) / SC["v"]
+    w, h = tw + 14, 16
+
+    def dr(g, k):
+        g.rounded_rectangle((0, 0, w * k - 1, h * k - 1), 4 * k, fill=INK)
+        g.rounded_rectangle((1.6 * k, 1.6 * k, w * k - 2.6 * k, h * k - 2.6 * k), 3 * k, fill=(120, 190, 120, 255))
+    im = smooth(w, h, dr)
+    from PIL import ImageDraw
+    ImageDraw.Draw(im).text((im.width / 2, im.height / 2), text, font=f, fill=(255, 255, 255, 255), anchor="mm")
+    return im
+
+
+# ---------------------------------------------------------------- 무대
+class Office(D.Desk):
+    def __init__(self, root, on_click=None):
+        self.force, self.hidden, self.seats = {}, set(), []
+        self.fainted = set()                                   # 😵 쓰러진 캐릭터
+        self.can_enter = False                                 # 내가 사장실에 들어갈 수 있나 (노크 허락)
+        self.door_open = False
+        self.props_off = False                                  # 채팅창을 최소화하면 캐릭터·책상·문 전부 숨김
+        self.lay = {}
+        self._top_seen = 0.0
+        super().__init__(root, on_click)
+        self.reach = SIZE * 1.6
+
+    # ------------------------------------------------ 배치
+    def compute_zone(self):
+        seats = [p for p in self.seats if p in self.avs] or [p for p in self.avs if p != BOSS]
+        n = max(3, len(seats))
+        # 자연 폭(논리 px): 사장님 구역 · 문 · 사원 자리
+        boss_w = SIZE * 1.9 + GAP * 2.3                           # 사장실: 책상 + 제안 자리 + 줄 설 자리
+        door_w = SIZE * 1.9
+        seat_w = n * GAP * 1.2
+        nat = boss_w + door_w + seat_w + SIZE * 0.3
+        zw = min(self.W - 8, nat)
+        k = zw / nat
+        want = self.anchor() if self.anchor else self.W / 2
+        self.zc = want if self.zc is None else self.zc + (want - self.zc) * 0.08
+        x0 = min(max(0.0, self.zc - zw / 2), self.W - zw)
+        self.zone = (x0, x0 + zw, x0, x0 + zw)
+        lay = dict(boss=x0 + SIZE * 0.95 * k, door=x0 + (boss_w + door_w / 2) * k)
+        lay["front"] = lay["boss"] + GAP * 1.25 * k
+        s0 = x0 + (boss_w + door_w + GAP * 0.6) * k
+        lay["seat"] = {p: s0 + i * GAP * 1.2 * k for i, p in enumerate(seats)}
+        self.lay = lay
+        for a in self.avs.values():
+            a.grave_x = a.jail_x = None
+
+    def spot(self, pid, key):
+        if key == "seat":
+            return self.lay.get("seat", {}).get(pid)
+        return self.lay.get(key)
+
+    def targets(self):
+        out = {}
+        for pid, key in self.force.items():
+            x = self.spot(pid, key)
+            if x is not None and pid in self.avs:
+                out[pid] = x
+        return out
+
+    def near_boss(self, pid=None):
+        """제안할 수 있는 거리인가 (사장님 책상 앞)."""
+        a = self.avs.get(pid or self.me)
+        if not a or not self.lay or pid in self.hidden:
+            return False
+        return self.lay["boss"] + SIZE * 0.5 < a.x < min(self.lay["front"] + self.reach, self.lay["door"] - SIZE * 0.3)
+
+    def inside(self, pid=None):
+        """사장실 안(문 왼쪽)에 있나."""
+        a = self.avs.get(pid or self.me)
+        return bool(a and self.lay and a.x < self.lay["door"])
+
+    def at_door(self, pid=None):
+        """문 바로 바깥 (노크할 수 있는 자리)."""
+        a = self.avs.get(pid or self.me)
+        if not a or not self.lay:
+            return False
+        return self.lay["door"] <= a.x < self.lay["door"] + SIZE * 1.3
+
+    # ------------------------------------------------ 조작
+    def walk(self, d, run=False):
+        if self.me in self.force or self.me in self.fainted:                               # 고민 중 · 강제 이동 중엔 못 움직임
+            return
+        super().walk(d, run)
+
+    def jump(self):
+        if self.me in self.force or self.me in self.fainted:
+            return
+        super().jump()
+
+    # ------------------------------------------------ 그리기
+    def frame(self, now=None):
+        now = now or time.time()
+        for a in self.avs.values():                             # 혼자 돌아다니지 않음
+            a.rest_until = now + 60
+            if a.sim and not a.manual and a.state == "walk" and a.id not in self.force:
+                a.state, a.t = "idle", 60
+        for pid in self.fainted:                                # 쓰러진 캐릭터: 제자리
+            a = self.avs.get(pid)
+            if a:
+                a.manual, a.fx, a.fx_until = 0, "faint", now + 1
+        before = self.last_top
+        super().frame(now)
+        self.door_gate()
+        self.draw_props(now)
+        if self.last_top != before:                             # 캐릭터 창을 맨 위로 올린 직후 → 책상을 그 위로
+            self.raise_desks()
+
+    def door_gate(self):
+        """🚪 허락 없이 문을 지나 사장실로 들어가지 못하게 (내 캐릭터만 — 남의 캐릭터는 그 사람 PC 가 막음)."""
+        a = self.avs.get(self.me)
+        if not a or not self.lay or self.me in self.force:
+            return
+        if self.can_enter and a.manual < 0:                     # 허락받고 내가 직접 걸어 들어가는 중
+            return
+        door = self.lay["door"]
+        edge = door + SIZE * 0.45
+        if door - SIZE * 0.2 < a.x < edge:                       # 문 앞에서 멈춤 — 옆 사람에게 밀려서 들어가지도 않게
+            a.x = edge
+
+    def draw(self, a, now):
+        super().draw(a, now)
+        v = self.views.get(a.id)
+        if v:
+            al = 0 if (a.id in self.hidden or self.props_off) else 255
+            for w in v.values():
+                w.set_alpha(al)
+
+    def raise_avatars(self):
+        for v in self.views.values():
+            for w in v.values():
+                w.raise_top()
+        self.raise_desks()
+
+    def raise_desks(self):
+        for k, w in self.extra.items():
+            if k.startswith("desk"):
+                w.raise_top()
+
+    def draw_props(self, now):
+        if getattr(self, "muted", False) or self.props_off or not self.lay:
+            for k in [k for k in self.extra if k.startswith(("desk", "door", "sign", "chair"))]:
+                self._xhide(k)
+            return
+        S = SC["v"]
+        g = self.ground * S
+        # 문 (캐릭터 뒤)
+        near = any(abs(av.x - self.lay["door"]) < SIZE * 0.6 and av.id not in self.hidden and
+                   (av.id != self.me or self.can_enter or av.id in self.force) for av in self.avs.values())
+        opened = self.door_open or near
+        w = self._xwin("door")
+        w.image(("door", opened), lambda: door_img(opened))
+        dw, dh = w.size
+        w.place(self.lay["door"] * S - dw / 2, g - dh)
+        s = self._xwin("sign")
+        s.image("sign", lambda: sign_img("사장실"))
+        sw, sh = s.size
+        s.place(self.lay["door"] * S - sw / 2, g - dh - sh - px(2))
+        # 책상 (캐릭터 앞 — 하반신을 가려 앉은 것처럼)
+        live = {"desk_boss"}
+        c = self._xwin("chair")                                 # 의자 (캐릭터 뒤)
+        if c.key is None:
+            c.image("chair", chair_img)
+            self.raise_avatars()
+        cw_, ch_ = c.size
+        c.place(self.lay["boss"] * S - cw_ / 2, g - ch_ - px(4))
+        w = self._xwin("desk_boss")
+        new = w.key is None
+        w.image("boss2", boss_desk_img)
+        bw, bh = w.size
+        w.place((self.lay["boss"] + SIZE * 0.1) * S - bw / 2, g - bh + px(2))
+        if new:
+            w.raise_top()
+        for pid, x in self.lay.get("seat", {}).items():
+            k = f"desk_{pid}"
+            live.add(k)
+            w = self._xwin(k)
+            new = w.key is None
+            w.image("staff", lambda: desk_img(False))
+            ww, wh = w.size
+            w.place((x - SIZE * 0.1) * S - ww / 2, g - wh + px(2))
+            if new:
+                w.raise_top()
+        for k in [k for k in self.extra if k.startswith("desk") and k not in live]:
+            self._xhide(k)
+
+    def clear(self):
+        super().clear()
+        for k in list(self.extra):
+            self._xhide(k)
+        self.force, self.hidden, self.fainted = {}, set(), set()
+
+
+# ---------------------------------------------------------------- 😵 쓰러짐 자세 (desk.Avatar.pose 에 덧붙임)
+_pose = D.Avatar.pose
+
+
+def _pose_faint(self):
+    if self.fx == "faint" and time.time() < self.fx_until:
+        fr = "놀람" if "놀람" in self.imgs else "서있기"
+        return fr, self.face > 0, 1, 1, (90 if self.face > 0 else -90), -2 + math.sin(self.tick / 6) * 1.5
+    return _pose(self)
+
+
+D.Avatar.pose = _pose_faint
