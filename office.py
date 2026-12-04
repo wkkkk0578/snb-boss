@@ -257,21 +257,29 @@ class Office(D.Desk):
             a = self.avs.get(pid)
             if not a or (self.lay and abs(a.x - self.lay["front"]) < 3):
                 self.entering.discard(pid)
-        if D.WIN and now - self.last_top > 0.5 and not self.cur:
-            self.restack()                                      # Desk 기본 올리기 대신 순서대로 (0.5초마다)
-            self.last_top = now
+        if D.WIN and not self.cur:
+            fg = _foreground()
+            if fg != getattr(self, "_fg", None) or getattr(self, "_restack_soon", False) or now - self.last_top > 5:
+                self._fg, self._restack_soon = fg, False         # 다른 창이 앞으로 올 때만 (깜빡임 방지)
+                self.restack()
+            self.last_top = now                                 # Desk 기본 올리기는 끔
         super().frame(now)
         self.door_gate()
         self.draw_props(now)
 
     def seated(self, a):
-        """책상 자리에 가만히 있으면 앉은 자세 (사장님은 사장 책상, 사원은 자기 책상)."""
-        if not self.lay or a.id in self.fainted or a.id in self.hidden or a.y > 0 or a.moving or a.manual:
+        """책상 자리에 가만히 있으면 앉은 자세 (사장님은 사장 책상, 사원은 자기 책상).
+        네트워크 위치가 살짝 흔들려도 앉았다 섰다 하지 않게: 자리 근처(6px)면 앉음, 그 밖으로 나가야 일어남."""
+        if not self.lay or a.id in self.fainted or a.id in self.hidden or a.y > 0 or (a.sim and a.manual):
             return False
         if a.fx and time.time() < a.fx_until:
             return False
         x = self.lay["boss"] if a.id == BOSS else self.lay.get("seat", {}).get(a.id)
-        return x is not None and abs(a.x - x) < 3 and (a.state != "walk" or not a.sim)
+        if x is None:
+            return False
+        was = getattr(a, "_sit", False)
+        a._sit = abs(a.x - x) < (6 if was else 2.5)
+        return a._sit
 
     def body_image(self, a):
         key, make, dy = super().body_image(a)
@@ -344,9 +352,12 @@ class Office(D.Desk):
         S = SC["v"]
         g = self.ground * S
         # 문 (캐릭터 뒤)
-        near = any(abs(av.x - self.lay["door"]) < SIZE * 0.95 and av.id not in self.hidden and
-                   (av.id in self.force or av.id in self.entering or (av.id == self.me and self.can_enter) or
-                    (av.id != self.me and av.moving)) for av in self.avs.values())
+        door = self.lay["door"]
+        near = any(av.id not in self.hidden and (
+            abs(av.x - door) < SIZE * 0.3 or                     # 문간에 서 있음 (노크 자리는 바깥이라 안 열림)
+            (abs(av.x - door) < SIZE * 0.95 and (av.id in self.force or av.id in self.entering or
+                                                 (av.id == self.me and self.can_enter and av.manual))))
+            for av in self.avs.values())
         want = 1.0 if (self.door_open or near) else 0.0
         self.door_t += max(-0.09, min(0.12, want - self.door_t))              # 열 땐 조금 빨리, 닫을 땐 천천히
         dt_ = round(self.door_t * 10) / 10
@@ -354,7 +365,7 @@ class Office(D.Desk):
         w = self._xwin("door")
         w.image(("door", dt_), lambda: door_img(dt_))
         if new_door:
-            self.restack()
+            self._restack_soon = True
         dw, dh = w.size
         w.place(self.lay["door"] * S - dw / 2, g - dh)
         s = self._xwin("sign")
@@ -366,7 +377,7 @@ class Office(D.Desk):
         c = self._xwin("chair")                                 # 의자 (캐릭터 뒤)
         if c.key is None:
             c.image("chair", chair_img)
-            self.raise_avatars()
+            self._restack_soon = True
         cw_, ch_ = c.size
         c.place(self.lay["boss"] * S - cw_ / 2, g - ch_ + px(2))
         w = self._xwin("desk_boss")
@@ -469,3 +480,12 @@ def _log_once():
             f.write(f"\n[{time.strftime('%Y-%m-%d %H:%M:%S')}] office.frame\n{tb}")
     except Exception:
         pass
+
+
+def _foreground():
+    """지금 맨 앞 창 (Windows). 바뀌었을 때만 소품을 다시 쌓기 위해."""
+    try:
+        import ctypes
+        return ctypes.windll.user32.GetForegroundWindow()
+    except Exception:
+        return None

@@ -1,14 +1,14 @@
 {
- "version": 9,
- "note": "🤖 Sonnet 판정 오류(tool_choice 미지원) 수정",
+ "version": 10,
+ "note": "✨ 깜빡임 수정 (다시 쌓기는 다른 창이 앞에 올 때만 · 앉기/문 흔들림 방지)",
  "files": {
-  "boss.py": "1427ce928b689a3da3388a68e7196702c47be8025b76542a8e76ac3e37f0e503",
+  "boss.py": "4092b4b925ff6a72ac67cd3b2ada2e6849180b6d897519e735840bb78642ccb2",
   "boss_core.py": "d16ec1a7952a0a61b210849b29b07fcd8bc4ffc46ffe88e0f662f9a431c38f1f",
   "boss_ai.py": "a5920465afcf86531615830c16106e6361f32b7da27e4898c268e9cd2215c0c1",
-  "office.py": "4916172677001ee2e15ffb19b3f9849a967be7b1c37fd7b1bb3d50e7a42d5ee7",
+  "office.py": "222f4abef4cd9661f2a3e3c34c49733315b9279fb694c88d48924c19eb113955",
   "desk.py": "220e371e137ef886a8b96e9601aa0993be456372d315ddece07c6521c6a2e479",
   "launcher.py": "0c941f74c405da5216ee5b6ce153bc59f927fc647f5e3c31a925a638e752ae4e",
   "agendas.json": "964552b36af1f96d021714e362b5534c78565a0a74832ad440caa342e2b38177",
-  "안내.txt": "0fb3b876a6644287fe9f1d3045f7e871ffa38a26080a124a403624d8b95d473a"
+  "안내.txt": "b860e74e4af63f14afaf3a20f86762930775f0a3738e4288e6975477fbe08b5e"
  }
 }
