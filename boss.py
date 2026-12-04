@@ -25,11 +25,12 @@ import boss_ai  # noqa: E402
 import desk as deskmod  # noqa: E402
 import office  # noqa: E402
 
-VERSION = "0.2"
+VERSION = "0.3"
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBBoss")
 MAFIA_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
 LOGDIR = os.path.join(APPDIR, "logs")
+STATS = os.path.join(APPDIR, "my_stats.json")      # 🧠 내 추리력 전적 (내 PC — 누가 방장이든 이어짐)
 ERRLOG = os.path.join(APPDIR, "error.log")
 APP_NAME = "아기새 채팅방"                     # 🐣 바깥에 보이는 이름은 마피아와 같은 위장 이름
 PLAYER_CHARS = [c for c in deskmod.ALL_CHARS if c != office.BOSS_CH]
@@ -226,6 +227,9 @@ class Host:
                     self.order.append(mid)
                 self.last_lobby = 0
             self.members[mid]["seen"] = time.time()
+            if m.get("tier") and self.members[mid].get("tier") != m.get("tier"):
+                self.members[mid]["tier"] = str(m["tier"])[:10]
+                self.last_lobby = 0
         elif t == "bye":
             if mid in self.members and not (self.game and mid in self.game.players):
                 self.drop(mid)
@@ -282,7 +286,8 @@ class Host:
 
     def lobby_msg(self):
         return dict(t="lobby", host=self.me, gid=self.gid, started=bool(self.game), build=BUILD,
-                    members=[dict(id=h, nick=self.nick_of(h), ch=self.members[h].get("ch")) for h in self.humans()],
+                    members=[dict(id=h, nick=self.nick_of(h), ch=self.members[h].get("ch"),
+                                 tier=self.members[h].get("tier")) for h in self.humans()],
                     llm=bool(self.api_key))
 
     def tick(self, now):
@@ -450,6 +455,64 @@ class App:
                               font=self.f(10 if small else 12, True), padx=self.px(10), pady=self.px(3 if small else 7),
                               state="normal" if state else "disabled", disabledforeground="#777")
 
+    # ------------------------------------------------ 🧠 추리력 전적 (내 PC)
+    def my_stats(self):
+        if not hasattr(self, "_stats"):
+            self._stats = read_json(STATS, {}) or {}
+            for k, v in dict(games=0, scores=[], best=0, kings=0, accepts=0, follow=[0, 0], gids=[]).items():
+                self._stats.setdefault(k, v)
+        return self._stats
+
+    def my_tier(self):
+        return core.brain_tier(self.my_stats()["scores"])
+
+    def brain_text(self):
+        s = self.my_stats()
+        if not s["games"]:
+            return "🧠 추리력: 아직 기록 없음 — 3판 하면 장갑이 정해져요"
+        key, name = self.my_tier()
+        f = s["follow"]
+        fl = f" · 힌트 반영 {f[0] * 100 // f[1]}%" if f[1] else ""
+        return (f"🧠 추리력 평균 {core.brain_avg(s['scores'])} (최고 {s['best']}) · {name}\n"
+                f"{s['games']}판 · 결재왕 {s['kings']}번{fl} · {core.brain_next(s['scores'])}")
+
+    def record_result(self, gid, v):
+        """판이 끝나면 내 추리력을 내 PC 에 기록하고 결과를 보여 줌."""
+        s = self.my_stats()
+        b = v.get("brain")
+        if not gid or gid in s["gids"] or not isinstance(b, dict):
+            return
+        s["gids"] = (s["gids"] + [gid])[-50:]
+        if b.get("score") is None:
+            write_json(STATS, s)
+            self.add_line("priv", "🧠 이번 판은 제안을 안 해서 추리력이 기록되지 않았어요.")
+            return
+        before = self.my_tier()
+        me = next((p for p in v.get("players", []) if p["id"] == self.me), {})
+        s["games"] += 1
+        s["scores"] = (s["scores"] + [b["score"]])[-30:]
+        s["best"] = max(s["best"], b["score"])
+        s["kings"] += v.get("win") == self.me
+        s["accepts"] += me.get("sc", 0)
+        f = b.get("follow") or [0, 0]
+        s["follow"] = [s["follow"][0] + f[0], s["follow"][1] + f[1]]
+        write_json(STATS, s)
+        after = self.my_tier()
+        per = " · ".join(f"{x['t']} {x['sc']}" for x in b.get("per", []))
+        fl = f" · 힌트 반영 {f[0]}/{f[1]}" if f[1] else ""
+        self.add_line("priv", f"🧠 내 추리력 {b['score']}점 ({per}){fl}")
+        self.add_line("priv", "   " + self.brain_text().replace("\n", "\n   "))
+        if after[0] != before[0]:
+            keys = ["white"] + [t[0] for t in core.BRAIN_TIERS]
+            up = keys.index(after[0]) > keys.index(before[0])
+            self.add_line("priv", ("🎉 장갑 승급! " if up else "장갑 변경: ") + f"{before[1]} → {after[1]}")
+            if up:
+                self.root.after(4500, lambda: (self.desk.say(self.me, f"🎉 {after[1]}!"), self.desk.fx(self.me, "dance", 4)))
+        if self.host:
+            self.host.members[self.me]["tier"] = after[0]
+            self.host.last_lobby = 0
+        self.last_hi = 0
+
     def build_start(self):
         tk = self.tk
         self.clear()
@@ -486,6 +549,8 @@ class App:
                else "🤖 사장님 판정: 키워드  ·  클릭해서 Claude API 키 넣기 (방장만 필요)")
         lk = tk.Label(fr, text=llm, bg=BG, fg=GOLD if key else SUB, font=self.f(9), cursor="hand2")
         lk.pack(side="bottom", pady=(self.px(4), 0))
+        tk.Label(fr, text=self.brain_text(), bg=BG, fg=TXT, font=self.f(10), justify="center").pack(side="bottom",
+                                                                                                    pady=(0, self.px(8)))
         lk.bind("<Button-1>", lambda e: self.ask_key())
         upd = os.environ.get("SNB_UPDATED")
         tk.Label(fr, text=(f"🌟 새 버전으로 업데이트됨 (v{BUILD})" if upd else f"v{VERSION} · 빌드 {BUILD}"),
@@ -511,6 +576,8 @@ class App:
         self.net = Solo() if mode == "solo" else Net(self.cfg["url"], self.cfg["key"], room)
         key, _ = self.api_key()
         self.host = Host(self.me, nick, self.net, key, self.model()) if mode != "join" else None
+        if self.host:
+            self.host.members[self.me]["tier"] = self.my_tier()[0]
         self.lobby, self.view, self.gid, self.last_seq = None, None, "", 0
         self.last_from_host = time.time()
         self.status = ("연결 중…", GOLD) if mode != "solo" else ("혼자 연습", SUB)
@@ -799,7 +866,7 @@ class App:
         else:
             if now - self.last_hi > 2:
                 self.last_hi = now
-                self.net.send(dict(t="hi", id=self.me, nick=self.nick, ver=VERSION, build=BUILD))
+                self.net.send(dict(t="hi", id=self.me, nick=self.nick, ver=VERSION, build=BUILD, tier=self.my_tier()[0]))
             if self.lobby and now - self.last_from_host > 10:
                 self.status = ("방장 연결이 끊긴 것 같아요…", RED)
             elif not self.lobby and now - self.last_from_host > 8 and self.net.ready:
@@ -883,6 +950,8 @@ class App:
             self._ev_seen = e["id"]
             if not first:
                 self.effect(e, v)
+        if v.get("phase") == "end" and v.get("brain") is not None:
+            self.record_result(gid, v)
         if v.get("phase") not in ("exit", "timeout"):
             self.desk.hidden.clear()
         me = v.get("me") or {}
@@ -929,6 +998,8 @@ class App:
         if self.host:
             sims.add(office.BOSS)
         boss_sub = ""
+        tiers = {m["id"]: m.get("tier") for m in (lb or {}).get("members", [])}
+        tiers[self.me] = self.my_tier()[0]
         force, seats, fainted = {office.BOSS: "boss"}, [], set()
         if v:
             ph = v["phase"]
@@ -942,7 +1013,8 @@ class App:
                     sub = "🤔 고민 중"
                 elif p.get("q"):
                     sub = "🚶 줄"
-                rows.append(dict(id=p["id"], n=p["n"], ch=p.get("ch"), ai=False, alive=True, sub=sub))
+                rows.append(dict(id=p["id"], n=p["n"], ch=p.get("ch"), ai=False, alive=True, sub=sub,
+                                 tier=tiers.get(p["id"])))
                 seats.append(p["id"])
                 if p.get("faint"):
                     fainted.add(p["id"])                   # 쓰러지면 그 자리에 그대로
@@ -963,7 +1035,7 @@ class App:
             elif self.can_knock():
                 boss_sub = "🚪 ↓ 노크"
         elif lb:
-            rows = [dict(id=m["id"], n=m["nick"], ch=m.get("ch"), ai=False, alive=True,
+            rows = [dict(id=m["id"], n=m["nick"], ch=m.get("ch"), ai=False, alive=True, tier=tiers.get(m["id"]),
                          sub="방장" if m["id"] == lb.get("host") else "") for m in lb.get("members", [])]
             seats = [r["id"] for r in rows]
         rows.append(dict(id=office.BOSS, n="사장님", ch=office.BOSS_CH, ai=False, alive=True, sub=boss_sub))

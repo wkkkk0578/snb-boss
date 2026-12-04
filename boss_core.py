@@ -40,13 +40,78 @@ PERSONAS = ["돈 아끼는 걸 좋아하는 짠돌이", "트렌드에 민감한 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
+# 🧠 추리력 장갑 (마피아와 같은 색 · 이름) — 최근 10판 추리력 평균으로
+BRAIN_TIERS = [  # (키, 이름, 평균 이상, 판수 이상)
+    ("red", "빨간 장갑", 0, 3), ("yellow", "노란 장갑", 40, 3), ("green", "초록 장갑", 52, 3),
+    ("blue", "파란 장갑", 64, 5), ("purple", "보라 장갑", 74, 8), ("star", "별 장갑", 84, 12)]
+PLACEMENT = 3
+
+
+def brain_avg(scores):
+    r = [x for x in scores if x is not None][-10:]
+    return round(sum(r) / len(r)) if r else 0
+
+
+def brain_tier(scores):
+    """→ (키, 이름). 3판 전엔 하얀 장갑(배치 중)."""
+    n = len([x for x in scores if x is not None])
+    if n < PLACEMENT:
+        return "white", "하얀 장갑 (배치 중)"
+    avg, best = brain_avg(scores), BRAIN_TIERS[0]
+    for t in BRAIN_TIERS:
+        if avg >= t[2] and n >= t[3]:
+            best = t
+    return best[0], best[1]
+
+
+def brain_next(scores):
+    n = len([x for x in scores if x is not None])
+    if n < PLACEMENT:
+        return f"배치까지 {PLACEMENT - n}판"
+    key = brain_tier(scores)[0]
+    i = [t[0] for t in BRAIN_TIERS].index(key)
+    if i + 1 >= len(BRAIN_TIERS):
+        return "최고 장갑"
+    k, name, need, games = BRAIN_TIERS[i + 1]
+    out = []
+    if brain_avg(scores) < need:
+        out.append(f"평균 {need}점")
+    if n < games:
+        out.append(f"{games - n}판 더")
+    return f"{name}까지 " + (" · ".join(out) or "조금만 더")
+
 
 def load_agendas(path=None):
     try:
         with open(path or os.path.join(HERE, "agendas.json"), encoding="utf-8") as f:
-            return [a for a in json.load(f) if a.get("conds")]
+            return [a for a in json.load(f) if a.get("conds") or a.get("pool")]
     except Exception:
         return []
+
+
+def roll_agenda(a, rng):
+    """안건 은행 한 줄 → 이번 판 조건표. 후보(pool)에서 필수 2 · 금지 1 · 가산점 1 을 무작위로 뽑아
+    같은 안건이 나와도 판마다 사장님 취향이 달라지게."""
+    if a.get("conds"):
+        return dict(a)
+    p = a["pool"]
+    conds = [dict(c, type="must") for c in rng.sample(p["must"], min(2, len(p["must"])))] + \
+            [dict(c, type="ban") for c in rng.sample(p["ban"], min(1, len(p["ban"])))] + \
+            [dict(c, type="bonus") for c in rng.sample(p.get("bonus", []), min(1, len(p.get("bonus", []))))]
+    return dict({k: v for k, v in a.items() if k != "pool"}, conds=conds)
+
+
+def pick_agendas(bank, rng, n=None):
+    """한 판 안건 n 개 — 업무(기획) 안건 위주, 회식·워크숍 같은 가벼운 안건은 많아야 1개."""
+    n = n or N_AGENDA
+    work = [a for a in bank if a.get("kind", "work") == "work"]
+    fun = [a for a in bank if a.get("kind") == "fun"]
+    rng.shuffle(work)
+    rng.shuffle(fun)
+    k_fun = 1 if (fun and rng.random() < 0.6) or len(work) < n else 0
+    out = work[:n - k_fun] + fun[:k_fun]
+    rng.shuffle(out)
+    return [roll_agenda(a, rng) for a in out[:n]]
 
 
 def swear(t):
@@ -66,8 +131,7 @@ class Game:
                                       lock=0.0, mute=0.0, hints=[], stress=0.0, faint=0.0,
                                       inside=False, knock_t=0.0, nags=0) for m in members}
         bank = list(agendas if agendas is not None else load_agendas())
-        self.rng.shuffle(bank)
-        self.agendas = bank[:N_AGENDA]
+        self.agendas = pick_agendas(bank, self.rng)
         self.persona = self.rng.choice(PERSONAS)
         self.api_key, self.model = api_key, model
         self.notify = notify or (lambda msg: None)       # 방장 화면 알림 (모델 실패 등)
@@ -77,6 +141,7 @@ class Game:
         self.chat, self.seq, self.ev, self.eid = [], 0, [], 0
         self.version = 0
         self.ranking = []
+        self.brain = {}
         self.log = dict(persona=self.persona, agendas=[a["id"] for a in self.agendas], proposals=[])
         self.usage = dict(claude=0, keyword=0, fail=0, in_tok=0, out_tok=0)
         self._lock = threading.Lock()
@@ -173,7 +238,57 @@ class Game:
         else:
             self.line("sys", "🏁 오늘은 아무도 결재를 못 받았어요…")
         self.line("sys", "📊 " + "  ".join(f"{p['name']} {p['score']}개(제안 {p['used_total']}번)" for p in rk))
+        self.brain = {pid: self.brain_of(pid) for pid in self.players}
+        br = sorted(((b["score"], self.players[pid]["name"]) for pid, b in self.brain.items() if b["score"] is not None),
+                    reverse=True)
+        if br:
+            self.line("sys", "🧠 이번 판 추리력 — " + " · ".join(f"{n} {sc}" for sc, n in br))
+        self.log["brain"] = self.brain
         self.fx("end", top["id"] if top and top["score"] > 0 else None)
+
+    # ------------------------------------------------ 🧠 추리력
+    def brain_of(self, pid):
+        """안건별 추리력 (0~100) 평균.
+        - 채택: k번째 제안에 채택 → 100 - 12(k-1)
+        - 못 받았으면: 가장 가까웠던 제안의 필수 조건 충족률 × 70 (금지에 걸리면 -0.5)
+        - 힌트 반영: 받은 힌트의 조건을 다음 제안에서 맞췄는가 × 15
+        - 엉뚱한 제안·단어 나열·시말서: 하나당 -10
+        제안을 한 번도 안 한 안건은 빼고 계산."""
+        per, follow_n, follow_hit = [], 0, 0
+        for a in self.agendas:
+            es = [e for e in self.log["proposals"] if e.get("pid") == pid and e["ag"] == a["id"]]
+            if not es:
+                continue
+            judged = [e for e in es if e["src"] != "swear"]
+            musts = [c["id"] for c in a["conds"] if c["type"] == "must"]
+            bans = [c["id"] for c in a["conds"] if c["type"] == "ban"]
+            types = {c["id"]: c["type"] for c in a["conds"]}
+            best = 0.0
+            for e in judged:
+                r = e.get("results") or {}
+                cov = sum(r.get(m) == "met" for m in musts) / max(1, len(musts)) - \
+                    0.5 * any(r.get(b) == "violated" for b in bans)
+                best = max(best, cov)
+            score = 70 * best
+            acc = next((i for i, e in enumerate(judged) if e["accept"]), None)
+            if acc is not None:
+                score = max(score, 100 - 12 * acc)
+            given, fr = [], []
+            for e in judged:
+                r = e.get("results") or {}
+                if given:
+                    ok = [(r.get(c) != "violated") if types.get(c) == "ban" else (r.get(c) == "met") for c in given]
+                    fr.append(sum(ok) / len(ok))
+                    follow_n += len(ok)
+                    follow_hit += sum(ok)
+                if e.get("hint_cond"):
+                    given.append(e["hint_cond"])
+            if fr and acc != 0:
+                score += 15 * sum(fr) / len(fr)
+            score -= 10 * sum(1 for e in es if e.get("weird") or e["src"] in ("stuffed", "swear"))
+            per.append(dict(t=a["title"], sc=max(0, min(100, round(score)))))
+        total = round(sum(x["sc"] for x in per) / len(per)) if per else None
+        return dict(score=total, per=per, follow=[follow_hit, follow_n])
 
     # ------------------------------------------------ 행동
     def propose(self, pid, text, now):
@@ -196,7 +311,7 @@ class Game:
         if len(norm(text)) < 2:
             return
         if swear(text):                                  # 📄 사장 앞에서 욕 → 시말서 (제안은 판정 안 하고 돌려보냄)
-            self.log["proposals"].append(dict(ag=self.agenda["id"], who=p["name"], text=text, accept=False,
+            self.log["proposals"].append(dict(ag=self.agenda["id"], pid=pid, who=p["name"], text=text, accept=False,
                                               src="swear", at=round(now, 1)))
             return self.sheet(p, now, "제안")
         self.line("say", text, pid, p["name"])
@@ -325,11 +440,12 @@ class Game:
         if r.get("err"):
             u["fail"] += 1
             self.notify(f"🤖 Sonnet 판정 실패 → 키워드 판정으로 대신했어요 ({r['err']})")
-        self.log["proposals"].append(dict(ag=a["id"], who=p["name"], text=j["text"], accept=r["accept"],
+        entry = dict(ag=a["id"], pid=pid, who=p["name"], text=j["text"], accept=r["accept"],
                                           results=r["results"], hint=r.get("hint"), public=r.get("public"),
                                           weird=r.get("weird"), nag=r.get("nag"),
                                           src=r["src"], model=r.get("model"), ms=r.get("ms"), err=r.get("err"),
-                                          raw=r.get("raw"), at=round(now, 1)))
+                                          raw=r.get("raw"), at=round(now, 1))
+        self.log["proposals"].append(entry)
         p["used_total"] += 1
         if r["accept"]:
             p["score"] += 1
@@ -361,6 +477,7 @@ class Game:
             if not ht:
                 hc, ht = boss_ai.fallback_hint(a, r["results"], given)
             p["hints"].append(dict(ag=a["id"], cond=hc, text=ht))
+            entry["hint_cond"] = hc
             self.line("hint", f"🤫 사장님 속마음: {ht}", to=pid)
         left = MAX_TRY - p["used"]
         self.line("priv", f"반려 — 자리에서 {THINK_LOCK}초 고민 · 남은 기회 {left}번", to=pid)
@@ -395,6 +512,8 @@ class Game:
                           q=i in qids) for i in self.order],
             boss=dict(think=bool(self.judging), who=(self.judging or {}).get("pid")),
             acc=self.acc, me=mine, reveal=reveal, rank=self.ranking,
+            brain=(self.brain.get(pid) if self.phase == "end" else None),
+            win=(self.ranking[0] if self.ranking and self.players[self.ranking[0]]["score"] > 0 else None),
             chat=[dict(s=c["s"], k=c["k"], x=c["x"], w=c["w"], n=c["n"]) for c in self.chat[-120:]
                   if c["to"] is None or c["to"] == pid],
             ev=self.ev[-20:])

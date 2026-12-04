@@ -1,14 +1,14 @@
 {
- "version": 2,
- "note": "🚪 사장실 노크 · 근사한 사장님 책상 · 시말서(사장실 안에서만) · 잔소리·스트레스·쓰러짐 · 단어 나열 금지 · Sonnet 판정 오류 수정",
+ "version": 3,
+ "note": "🧠 추리력(판당 점수 · 장갑) · 기획 업무 안건 12개 · 판마다 사장님 취향 새로 뽑기",
  "files": {
-  "boss.py": "b6013a9dabffe42e23fdc59a9a6b28171a5d1ae8600d52b9b8f51c27bd8d776a",
-  "boss_core.py": "a33927259f5c2241d0bb13d775430161a1f04abb6cfcf4bbe879204ae4035200",
+  "boss.py": "d2404fc704377212f9e8b2dbe2795678fa8c7d59046382c1d1ba51d9fe117a17",
+  "boss_core.py": "d16ec1a7952a0a61b210849b29b07fcd8bc4ffc46ffe88e0f662f9a431c38f1f",
   "boss_ai.py": "5d25875ec993a13645d6e66f2fe9d56514b8a11e90f0f03e5471168dfbbade16",
   "office.py": "faf4e0bf09b55932eab1d320a9cc9a7ea980462bbb3ef32c7e9db094ad7a7713",
   "desk.py": "220e371e137ef886a8b96e9601aa0993be456372d315ddece07c6521c6a2e479",
   "launcher.py": "0c941f74c405da5216ee5b6ce153bc59f927fc647f5e3c31a925a638e752ae4e",
-  "agendas.json": "80f1638bfa7e7f5613006eeddf37753ce2c1b2d7a0192614e0603c162edc9ac7",
-  "안내.txt": "28b21270275399d7375158b989065eeab7a6d5e5b4f4eaf9debaeccda5c4a9e4"
+  "agendas.json": "964552b36af1f96d021714e362b5534c78565a0a74832ad440caa342e2b38177",
+  "안내.txt": "fd2daa2042c336311b27237a3b621c2310ada0c36a42d48f49cf57c06479ffad"
  }
 }
