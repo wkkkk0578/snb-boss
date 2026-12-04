@@ -25,7 +25,7 @@ import boss_ai  # noqa: E402
 import desk as deskmod  # noqa: E402
 import office  # noqa: E402
 
-VERSION = "0.6"
+VERSION = "0.7"
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBBoss")
 MAFIA_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -388,6 +388,9 @@ class App:
         self.desk = office.Office(self.root, on_click=self.desk_click)
         self.desk.anchor = self.desk_anchor
         self.desk.refocus = self.refocus
+        if self.cfg.get("debug"):                           # 🔧 점검용 (이 PC config.json 에 "debug": true 일 때만)
+            self.desk.diag_path = os.path.join(HERE, "diag.log")
+            office.DIAG_ERR = os.path.join(HERE, "diag_error.log")
         self._desk_key = None
         self._ev_seen, self._think_t = 0, 0
         self._stop_job, self._rel = None, {}

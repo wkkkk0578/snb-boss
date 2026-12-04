@@ -375,12 +375,42 @@ class Office(D.Desk):
         for k in [k for k in self.extra if k.startswith("desk") and k not in live]:
             self._xhide(k)
 
+    def diag(self, now):
+        """config.json 의 debug 가 켜진 PC 에서만: 5초마다 소품 창 상태를 게임 폴더 diag.log 에 남김."""
+        if not getattr(self, "diag_path", None) or now - getattr(self, "_diag_t", 0) < 5:
+            return
+        self._diag_t = now
+        try:
+            vis = None
+            if D.WIN:
+                try:
+                    u = D.LayeredWin.api()[2]
+                    vis = lambda w: bool(u.IsWindowVisible(w.hwnd)) if hasattr(w, "hwnd") else None
+                except Exception:
+                    vis = None
+            rows = [f"[{time.strftime('%H:%M:%S')}] W={self.W:.0f} ground={self.ground:.0f} SC={SC['v']} MON={dict(D.MON)} "
+                    f"muted={getattr(self, 'muted', None)} off={self.props_off} cur={bool(self.cur)} lay="
+                    + str({k: (round(v) if isinstance(v, (int, float)) else {p: round(x) for p, x in v.items()})
+                           for k, v in self.lay.items()})]
+            for k, w in sorted(self.extra.items()):
+                rows.append(f"   {k}: key={w.key} pos={w.pos} size={w.size} alpha={w.alpha} vis={vis(w) if vis else '-'}")
+            for pid, a in self.avs.items():
+                rows.append(f"   av {a.nick}: x={a.x:.0f} state={a.state} fx={a.fx}")
+            with open(self.diag_path, "a", encoding="utf-8") as f:
+                f.write("\n".join(rows) + "\n")
+        except Exception:
+            _log_once()
+
     def loop(self):
         """Desk.loop 과 같되, 오류를 %APPDATA%\\SnBBoss\\error.log 에 남김 (창 없이 켜면 안 보이니까)."""
         try:
             self.frame()
         except Exception:
             _log_once()
+        try:
+            self.diag(time.time())
+        except Exception:
+            pass
         self.root.after(1000 // D.FPS, self.loop)
 
     def clear(self):
@@ -415,6 +445,10 @@ def _log_once():
         return
     _logged.add(key)
     try:
+        dp = globals().get("DIAG_ERR")
+        if dp:
+            with open(dp, "a", encoding="utf-8") as f:
+                f.write(f"\n[{time.strftime('%Y-%m-%d %H:%M:%S')}] office.frame\n{tb}")
         d = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBBoss")
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "error.log"), "a", encoding="utf-8") as f:
