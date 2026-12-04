@@ -25,7 +25,7 @@ import boss_ai  # noqa: E402
 import desk as deskmod  # noqa: E402
 import office  # noqa: E402
 
-VERSION = "0.10"
+VERSION = "0.11"
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBBoss")
 MAFIA_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -333,7 +333,8 @@ HELP = [
                  "단어 나열 말고 장소·물건·방법을 하나 정해서 구체적으로!"),
     ("🤫 힌트", "반려되면 나만 보는 '속마음' 힌트 = 조건 하나를 돌려서 말한 것.\n"
               "채팅으로 나눠도 되고, 거짓말해도 됨. 반려 후 10초는 자리에서 고민."),
-    ("📄 시말서", "사장실 안에서 욕하면 1분 채팅 금지. 밖에선 괜찮음."),
+    ("📄 시말서", "사장실 안에서 욕하면 그 말은 다 보이고, 바로 자리로 쫓겨남 + 1분 동안 어디서도 채팅 금지.\n"
+                "사장실 밖에서 한 욕은 괜찮음."),
     ("😩 스트레스", "엉뚱한 제안 → 잔소리 +25 · 반려 +8 · 시말서 +20.\n"
                 "70 넘으면 가끔, 100이면 무조건 15초 쓰러짐. 시간이 지나면 내려감."),
     ("🧠 추리력", "판마다 0~100점: 빨리 채택될수록 · 필수 조건에 가까울수록 · 힌트를 반영할수록 ↑,\n"

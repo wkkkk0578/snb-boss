@@ -311,6 +311,7 @@ class Game:
         if len(norm(text)) < 2:
             return
         if swear(text):                                  # 📄 사장 앞에서 욕 → 시말서 (제안은 판정 안 하고 돌려보냄)
+            self.line("say", text, pid, p["name"])         # 한 말은 그대로 보임
             self.log["proposals"].append(dict(ag=self.agenda["id"], pid=pid, who=p["name"], text=text, accept=False,
                                               src="swear", at=round(now, 1)))
             return self.sheet(p, now, "제안")
@@ -338,16 +339,21 @@ class Game:
         if p["mute"] > now:
             return self.line("priv", f"📄 시말서 쓰는 중… {int(p['mute'] - now) + 1}초 동안 채팅 금지", to=pid)
         if (inside or (inside is None and p["inside"])) and swear(text):
+            self.line("say", text, pid, p["name"])         # 한 말은 그대로 보이고, 시말서는 그 뒤에
             return self.sheet(p, now, "사장실에서 한 말")
         self.line("say", text, pid, p["name"])
 
     def sheet(self, p, now, what):
-        """📄 시말서: 1분 채팅 금지 + 스트레스."""
+        """📄 시말서: 1분 채팅 금지(사장실 안팎 모두) + 사장실에서 쫓겨나 자리로 + 스트레스."""
         p["mute"] = now + MUTE_SEC
-        self.boss_say("방금 뭐라고 했어? 시말서 써 와.")
+        if p["inside"] or any(q[0] == p["id"] for q in self.queue):
+            p["inside"] = False                          # 🚪 바로 나가! → 자리로 걸어감 (기회는 안 깎음)
+            self.queue = [q for q in self.queue if q[0] != p["id"]]
+            p["lock"] = max(p["lock"], now + THINK_LOCK)
+        self.boss_say("방금 뭐라고 했어? 당장 나가서 시말서 써 와.")
         self.line("sys", f"📄 {p['name']}님 시말서 — {MUTE_SEC}초 채팅 금지")
-        self.line("priv", f"{what}에 욕이 들어가서 시말서를 쓰는 중이에요. {MUTE_SEC}초 동안 채팅할 수 없어요. "
-                          "(사장실 밖에선 괜찮아요)", to=p["id"])
+        self.line("priv", f"{what}에 욕이 들어가서 시말서를 쓰는 중이에요. {MUTE_SEC}초 동안 어디서도 채팅할 수 없고, "
+                          "자리로 쫓겨났어요. (사장실 밖에서 한 욕은 괜찮아요)", to=p["id"])
         self.fx("swear", p["id"])
         self.stress_up(p, STRESS_SHEET, now)
 
