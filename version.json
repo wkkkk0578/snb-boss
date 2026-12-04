@@ -1,14 +1,14 @@
 {
- "version": 3,
- "note": "🧠 추리력(판당 점수 · 장갑) · 기획 업무 안건 12개 · 판마다 사장님 취향 새로 뽑기",
+ "version": 4,
+ "note": "🪑 사장님·사원 앉은 자세 · 🚪 문 열고 걸어 들어가기 · 📖 F1 설명서",
  "files": {
-  "boss.py": "d2404fc704377212f9e8b2dbe2795678fa8c7d59046382c1d1ba51d9fe117a17",
+  "boss.py": "1a5ae7a78e0bacd4097f3cb2a9dd713706011f4e97cbfb6fd3485d77868dfce2",
   "boss_core.py": "d16ec1a7952a0a61b210849b29b07fcd8bc4ffc46ffe88e0f662f9a431c38f1f",
   "boss_ai.py": "5d25875ec993a13645d6e66f2fe9d56514b8a11e90f0f03e5471168dfbbade16",
-  "office.py": "faf4e0bf09b55932eab1d320a9cc9a7ea980462bbb3ef32c7e9db094ad7a7713",
+  "office.py": "ab31cd7f3503937b6acbd5f3ae7788bbe20550c3ce3a7ebd305f29e08ee3823a",
   "desk.py": "220e371e137ef886a8b96e9601aa0993be456372d315ddece07c6521c6a2e479",
   "launcher.py": "0c941f74c405da5216ee5b6ce153bc59f927fc647f5e3c31a925a638e752ae4e",
   "agendas.json": "964552b36af1f96d021714e362b5534c78565a0a74832ad440caa342e2b38177",
-  "안내.txt": "fd2daa2042c336311b27237a3b621c2310ada0c36a42d48f49cf57c06479ffad"
+  "안내.txt": "96cd1d5426ca99c34a3173e7285adcb81944799ecacdbd820c8e51d86bf8bdd5"
  }
 }

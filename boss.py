@@ -25,7 +25,7 @@ import boss_ai  # noqa: E402
 import desk as deskmod  # noqa: E402
 import office  # noqa: E402
 
-VERSION = "0.3"
+VERSION = "0.4"
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBBoss")
 MAFIA_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -322,6 +322,25 @@ BG, PANEL, LINE, TXT, SUB = "#f4f5f9", "#ffffff", "#dde0e8", "#1f2330", "#6b7280
 ACCENT, RED, GOLD, BOSSC, HINTC = "#3d7bfd", "#e5484d", "#b7791f", "#8a5a2b", "#7b4fd6"
 SOFT = "#e8ebf2"
 NAME_COLORS = ["#e2595b", "#e08a1e", "#2f9e57", "#2b8fd6", "#7b61d9", "#c2479a"]
+HELP = [
+    ("🎯 목표", "숨은 취향을 가진 사장님에게 안건마다 제안해서 먼저 결재받기. 채택 수가 많으면 결재왕."),
+    ("🚪 들어가기", "왼쪽 사장실 문 앞에서 ↓ 노크 → \"들어와\" 하면 문이 열리고 사장님 앞까지 걸어감.\n"
+                 "사장실에서 나오면 다시 들어갈 때 또 노크."),
+    ("📝 제안", "사장님 책상 앞에서 ↓ → 한 줄 입력 → Enter. 안건마다 4분, 1인 5번.\n"
+              "다른 사람이 말하는 중이면 줄 서서 기다림. 같은 제안은 기회 차감 없이 돌려보냄."),
+    ("🧩 정답 구조", "안건마다 꼭 원하는 것 2개 + 절대 싫은 것 1개 (+ 있으면 좋은 것).\n"
+                 "꼭 2개를 모두 만족하고 싫은 게 없으면 채택. 판마다 취향이 새로 바뀜.\n"
+                 "단어 나열 말고 장소·물건·방법을 하나 정해서 구체적으로!"),
+    ("🤫 힌트", "반려되면 나만 보는 '속마음' 힌트 = 조건 하나를 돌려서 말한 것.\n"
+              "채팅으로 나눠도 되고, 거짓말해도 됨. 반려 후 10초는 자리에서 고민."),
+    ("📄 시말서", "사장실 안에서 욕하면 1분 채팅 금지. 밖에선 괜찮음."),
+    ("😩 스트레스", "엉뚱한 제안 → 잔소리 +25 · 반려 +8 · 시말서 +20.\n"
+                "70 넘으면 가끔, 100이면 무조건 15초 쓰러짐. 시간이 지나면 내려감."),
+    ("🧠 추리력", "판마다 0~100점: 빨리 채택될수록 · 필수 조건에 가까울수록 · 힌트를 반영할수록 ↑,\n"
+               "엉뚱한 제안·단어 나열·시말서는 ↓. 최근 10판 평균으로 장갑 색."),
+    ("⌨ 조작", "← → 걷기 · Shift/두 번 = 달리기 · ↑ 점프 · ↓ 노크/제안 · Esc 제안 취소 · F1 설명서\n"
+             "(채팅 입력칸이 비었을 때) · 채팅창 최소화 = 캐릭터도 숨김"),
+]
 PHASE_TXT = {"intro": "🏢 곧 회의 시작", "announce": "📋 안건 발표", "exit": "✅ 결재 완료", "timeout": "⏰ 시간 초과",
              "end": "🏁 게임 끝"}
 
@@ -380,6 +399,7 @@ class App:
         self.root.bind_all("<KeyPress-Up>", lambda e: self.key_jump())
         self.root.bind_all("<KeyPress-Down>", lambda e: self.key_down())
         self.root.bind_all("<Escape>", lambda e: self.set_pmode(False))
+        self.root.bind_all("<F1>", lambda e: (self.open_help(), "break")[1])     # 📖 게임 설명서
         self.build_start()
         self.root.after(200, self.loop)
 
@@ -526,7 +546,7 @@ class App:
         except Exception:
             pass
         tk.Label(fr, text=APP_NAME, bg=BG, fg=TXT, font=self.f(20, True)).pack()
-        tk.Label(fr, text="우리끼리 쓰는 작은 채팅방", bg=BG, fg=SUB, font=self.f(10)).pack(pady=(0, self.px(18)))
+        tk.Label(fr, text="우리끼리 쓰는 작은 채팅방  ·  F1 설명서", bg=BG, fg=SUB, font=self.f(10)).pack(pady=(0, self.px(18)))
 
         def field(label, val):
             tk.Label(fr, text=label, bg=BG, fg=SUB, font=self.f(10), anchor="w").pack(fill="x")
@@ -594,6 +614,8 @@ class App:
         self.l_room.bind("<Button-1>", lambda e: self.copy_room())
         tk.Button(top, text="✕", command=self.leave, bg=PANEL, fg=SUB, relief="flat", bd=0, font=self.f(11, True),
                   cursor="hand2", activebackground=PANEL).pack(side="right", padx=(0, self.px(8)))
+        tk.Button(top, text="?", command=self.open_help, bg=PANEL, fg=SUB, relief="flat", bd=0, font=self.f(11, True),
+                  cursor="hand2", activebackground=PANEL).pack(side="right", padx=self.px(2))
         self.b_pin = tk.Button(top, text="📌" if self.pinned else "📍", command=self.toggle_pin, bg=PANEL, fg=SUB,
                                relief="flat", bd=0, font=self.f(10), cursor="hand2", activebackground=PANEL)
         self.b_pin.pack(side="right", padx=self.px(4))
@@ -666,6 +688,40 @@ class App:
         for i, c in enumerate(NAME_COLORS):
             self.txt.tag_configure(f"n{i}", foreground=c, font=self.f(10, True))
         self.e_chat.focus_set()
+
+    def open_help(self):
+        """📖 F1 — 간단 설명서 (한 번 더 누르면 닫힘)."""
+        tk = self.tk
+        old = getattr(self, "helpwin", None)
+        try:
+            if old is not None and old.winfo_exists():
+                old.destroy()
+                self.helpwin = None
+                return
+        except Exception:
+            pass
+        w = self.helpwin = tk.Toplevel(self.root)
+        w.title("설명서")
+        w.configure(bg=PANEL)
+        w.attributes("-topmost", True)
+        w.resizable(False, True)
+        W, H = self.px(380), self.px(470)
+        x = max(0, self.root.winfo_rootx() - W - self.px(8))
+        w.geometry(f"{W}x{H}+{x}+{self.root.winfo_rooty()}")
+        head = tk.Frame(w, bg=PANEL)
+        head.pack(fill="x", padx=self.px(14), pady=(self.px(10), self.px(4)))
+        tk.Label(head, text="📖 사장님 설득하기", bg=PANEL, fg=TXT, font=self.f(13, True)).pack(side="left")
+        tk.Label(head, text="F1 / Esc 닫기", bg=PANEL, fg=SUB, font=self.f(8)).pack(side="right")
+        t = tk.Text(w, bg=PANEL, fg=TXT, font=self.f(9), relief="flat", wrap="word", padx=self.px(14),
+                    pady=self.px(4), spacing1=self.px(1), spacing3=self.px(3), cursor="arrow")
+        t.pack(fill="both", expand=True)
+        t.tag_configure("h", font=self.f(10, True), foreground=ACCENT, spacing1=self.px(6))
+        for title, body in HELP:
+            t.insert("end", title + "\n", "h")
+            t.insert("end", body + "\n")
+        t.configure(state="disabled")
+        w.bind("<Escape>", lambda e: w.destroy())
+        w.bind("<F1>", lambda e: (w.destroy(), "break")[1])
 
     def toggle_pin(self):
         self.pinned = not self.pinned
@@ -954,6 +1010,8 @@ class App:
             self.record_result(gid, v)
         if v.get("phase") not in ("exit", "timeout"):
             self.desk.hidden.clear()
+        if v.get("phase") != "open":
+            self.desk.entering.clear()
         me = v.get("me") or {}
         if self.pmode and (v.get("phase") != "open" or me.get("lock", 0) > 0 or me.get("q")):
             self.set_pmode(False)
@@ -970,6 +1028,8 @@ class App:
             d.banner("✅ 결재 완료", f"{name}님 제안 채택!", (140, 230, 150, 255), dim=0.35)
         elif k == "reject":
             d.fx(pid, "flat", 1.6)
+        elif k == "enter":
+            d.entering.add(pid)                            # 🚪 문 열고 사장님 앞까지 걸어 들어감
         elif k == "knock":
             d.fx(pid, "jump", 0.35)
         elif k == "deny":

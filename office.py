@@ -121,20 +121,27 @@ def chair_img():
     return smooth(w, h, dr)
 
 
-def door_img(opened=False):
+def door_img(t=0.0):
+    """문. t: 0 닫힘 ~ 1 활짝 (문짝이 왼쪽 경첩을 축으로 안쪽으로 젖혀지며 좁아짐)."""
     w, h = SIZE * 1.0, SIZE * 1.55
+    t = max(0.0, min(1.0, t))
 
     def dr(g, k):
         g.rectangle((0, 0, w * k - 1, h * k - 1), fill=INK)
-        g.rectangle((3 * k, 3 * k, w * k - 4 * k, h * k - 1), fill=DOOR_DK if opened else DOOR)
-        if opened:                                               # 열린 문짝 (왼쪽으로 젖혀짐)
-            g.polygon([(3 * k, 3 * k), (13 * k, 9 * k), (13 * k, h * k - 1), (3 * k, h * k - 1)], fill=DOOR)
-            g.line([(13 * k, 9 * k), (13 * k, h * k - 1)], fill=INK, width=int(1.6 * k))
-        else:
-            for y0, y1 in ((10, h * .45), (h * .52, h - 8)):    # 패널 두 칸
-                g.rounded_rectangle((10 * k, y0 * k, (w - 10) * k, y1 * k), 3 * k, outline=(180, 160, 136, 255),
-                                    width=int(1.8 * k))
-            g.ellipse(((w - 16) * k, (h * .5 - 3) * k, (w - 10) * k, (h * .5 + 3) * k), fill=(214, 168, 60, 255),
+        g.rectangle((3 * k, 3 * k, w * k - 4 * k, h * k - 1), fill=DOOR_DK)     # 문 안쪽 (어두운 사장실)
+        if t > 0:                                                               # 안쪽 바닥 빛
+            g.polygon([(3 * k, h * k - 1), ((w - 4) * k, h * k - 1), ((w - 4) * k, (h - 6) * k), (3 * k, (h - 3) * k)],
+                      fill=(110, 84, 66, 255))
+        pw = (w - 7) * (1 - 0.86 * t)                                           # 문짝 폭 (원근)
+        skew = 6 * t                                                            # 젖혀질수록 위아래가 기울어 보임
+        x0, x1 = 3, 3 + pw
+        g.polygon([(x0 * k, 3 * k), (x1 * k, (3 + skew) * k), (x1 * k, (h - skew * .6) * k), (x0 * k, h * k - 1)],
+                  fill=DOOR, outline=INK)
+        if pw > 18:                                                             # 패널 두 칸 + 손잡이
+            for y0, y1 in ((10, h * .45), (h * .52, h - 8)):
+                g.rounded_rectangle(((x0 + 6) * k, (y0 + skew * .5) * k, (x1 - 6) * k, (y1 - skew * .3) * k), 3 * k,
+                                    outline=(180, 160, 136, 255), width=int(1.8 * k))
+            g.ellipse(((x1 - 7) * k, (h * .5 - 3) * k, (x1 - 1) * k, (h * .5 + 3) * k), fill=(214, 168, 60, 255),
                       outline=INK, width=int(1.2 * k))
     return smooth(w, h, dr)
 
@@ -161,6 +168,8 @@ class Office(D.Desk):
         self.fainted = set()                                   # 😵 쓰러진 캐릭터
         self.can_enter = False                                 # 내가 사장실에 들어갈 수 있나 (노크 허락)
         self.door_open = False
+        self.door_t = 0.0                                       # 문 열림 정도 (0~1, 부드럽게)
+        self.entering = set()                                   # 🚪 "들어와" 듣고 걸어 들어가는 중
         self.props_off = False                                  # 채팅창을 최소화하면 캐릭터·책상·문 전부 숨김
         self.lay = {}
         self._top_seen = 0.0
@@ -197,7 +206,10 @@ class Office(D.Desk):
 
     def targets(self):
         out = {}
-        for pid, key in self.force.items():
+        force = dict(self.force)
+        for pid in self.entering:
+            force.setdefault(pid, "front")
+        for pid, key in force.items():
             x = self.spot(pid, key)
             if x is not None and pid in self.avs:
                 out[pid] = x
@@ -224,7 +236,7 @@ class Office(D.Desk):
 
     # ------------------------------------------------ 조작
     def walk(self, d, run=False):
-        if self.me in self.force or self.me in self.fainted:                               # 고민 중 · 강제 이동 중엔 못 움직임
+        if self.me in self.force or self.me in self.fainted or self.me in self.entering:                               # 고민 중 · 강제 이동 중엔 못 움직임
             return
         super().walk(d, run)
 
@@ -244,6 +256,10 @@ class Office(D.Desk):
             a = self.avs.get(pid)
             if a:
                 a.manual, a.fx, a.fx_until = 0, "faint", now + 1
+        for pid in list(self.entering):                         # 문 지나 사장님 앞까지 들어왔으면 끝
+            a = self.avs.get(pid)
+            if not a or (self.lay and abs(a.x - self.lay["front"]) < 3):
+                self.entering.discard(pid)
         before = self.last_top
         super().frame(now)
         self.door_gate()
@@ -251,10 +267,29 @@ class Office(D.Desk):
         if self.last_top != before:                             # 캐릭터 창을 맨 위로 올린 직후 → 책상을 그 위로
             self.raise_desks()
 
+    def seated(self, a):
+        """책상 자리에 가만히 있으면 앉은 자세 (사장님은 사장 책상, 사원은 자기 책상)."""
+        if not self.lay or a.id in self.fainted or a.id in self.hidden or a.y > 0 or a.moving or a.manual:
+            return False
+        if a.fx and time.time() < a.fx_until:
+            return False
+        x = self.lay["boss"] if a.id == BOSS else self.lay.get("seat", {}).get(a.id)
+        return x is not None and abs(a.x - x) < 3 and (a.state != "walk" or not a.sim)
+
+    def body_image(self, a):
+        key, make, dy = super().body_image(a)
+        if a.die_t is None and self.seated(a):
+            def sit(make=make):
+                im = make()
+                cut = int(im.height * 0.24)                     # 아랫부분을 잘라 몸이 의자에 내려앉은 것처럼
+                return im.crop((0, 0, im.width, im.height - cut))
+            return ("sit",) + tuple(key), sit, dy
+        return key, make, dy
+
     def door_gate(self):
         """🚪 허락 없이 문을 지나 사장실로 들어가지 못하게 (내 캐릭터만 — 남의 캐릭터는 그 사람 PC 가 막음)."""
         a = self.avs.get(self.me)
-        if not a or not self.lay or self.me in self.force:
+        if not a or not self.lay or self.me in self.force or self.me in self.entering:
             return
         if self.can_enter and a.manual < 0:                     # 허락받고 내가 직접 걸어 들어가는 중
             return
@@ -290,11 +325,14 @@ class Office(D.Desk):
         S = SC["v"]
         g = self.ground * S
         # 문 (캐릭터 뒤)
-        near = any(abs(av.x - self.lay["door"]) < SIZE * 0.6 and av.id not in self.hidden and
-                   (av.id != self.me or self.can_enter or av.id in self.force) for av in self.avs.values())
-        opened = self.door_open or near
+        near = any(abs(av.x - self.lay["door"]) < SIZE * 0.95 and av.id not in self.hidden and
+                   (av.id in self.force or av.id in self.entering or (av.id == self.me and self.can_enter) or
+                    (av.id != self.me and av.moving)) for av in self.avs.values())
+        want = 1.0 if (self.door_open or near) else 0.0
+        self.door_t += max(-0.09, min(0.12, want - self.door_t))              # 열 땐 조금 빨리, 닫을 땐 천천히
+        dt_ = round(self.door_t * 10) / 10
         w = self._xwin("door")
-        w.image(("door", opened), lambda: door_img(opened))
+        w.image(("door", dt_), lambda: door_img(dt_))
         dw, dh = w.size
         w.place(self.lay["door"] * S - dw / 2, g - dh)
         s = self._xwin("sign")
@@ -333,7 +371,7 @@ class Office(D.Desk):
         super().clear()
         for k in list(self.extra):
             self._xhide(k)
-        self.force, self.hidden, self.fainted = {}, set(), set()
+        self.force, self.hidden, self.fainted, self.entering = {}, set(), set(), set()
 
 
 # ---------------------------------------------------------------- 😵 쓰러짐 자세 (desk.Avatar.pose 에 덧붙임)
