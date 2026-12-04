@@ -31,56 +31,53 @@ DOOR_DK = (60, 44, 36, 255)
 
 
 # ---------------------------------------------------------------- 소품 그림
+SIT = 0.08          # 앉으면 몸이 내려앉는 비율 (캐릭터 키 대비)
+DESK_H = 0.26       # 책상 높이 (캐릭터 키 대비) — 얼굴(입까지 약 62%)은 가리지 않게: SIT + DESK_H ≤ 0.34
+
+
 def desk_img(boss=False):
-    """책상 (앞에서 본 모습). 사장님 책상은 크고 진하며 명패가 있음."""
-    w, h = (SIZE * 1.55, SIZE * 0.6) if boss else (SIZE * 1.15, SIZE * 0.5)
-    top, body = (BOSS_WOOD, BOSS_WOOD_DK) if boss else (WOOD, WOOD_DK)
+    """사원 책상 (앞에서 본 모습, 낮게 — 다리만 가림)."""
+    w, h = SIZE * 1.15, SIZE * DESK_H
 
     def dr(g, k):
-        g.rounded_rectangle((0, 0, w * k - 1, 9 * k), 3 * k, fill=INK)
-        g.rounded_rectangle((2 * k, 2 * k, w * k - 3 * k, 7 * k), 2 * k, fill=top)
-        g.rectangle((5 * k, 8 * k, w * k - 6 * k, h * k - 1), fill=INK)
-        g.rectangle((7 * k, 8 * k, w * k - 8 * k, h * k - 1), fill=body)
-        dw = w * 0.36                                          # 서랍
-        g.rounded_rectangle(((w - dw - 12) * k, 13 * k, (w - 12) * k, (h - 4) * k), 2 * k, outline=INK, width=int(1.6 * k))
-        g.ellipse(((w - 12 - dw / 2 - 2) * k, (h / 2 + 4) * k, (w - 12 - dw / 2 + 2) * k, (h / 2 + 8) * k), fill=INK)
-        if boss:                                               # 명패
-            g.rounded_rectangle((12 * k, -1, 44 * k, 8 * k), 2 * k, fill=(230, 190, 70, 255), outline=INK, width=int(1.2 * k))
-    im = smooth(w, h, dr)
-    if boss:
-        from PIL import ImageDraw
-        ImageDraw.Draw(im).text((px(28), px(3.5)), "사장", font=font(6.5 * SC["v"]), fill=INK, anchor="mm")
-    return im
+        g.rounded_rectangle((0, 0, w * k - 1, 6 * k), 2.5 * k, fill=INK)
+        g.rounded_rectangle((2 * k, 1.6 * k, w * k - 3 * k, 4.6 * k), 1.5 * k, fill=WOOD)
+        g.rectangle((5 * k, 5 * k, w * k - 6 * k, h * k - 1), fill=INK)
+        g.rectangle((7 * k, 5 * k, w * k - 8 * k, h * k - 1), fill=WOOD_DK)
+        dw = w * 0.34
+        g.rounded_rectangle(((w - dw - 11) * k, 7.5 * k, (w - 11) * k, (h - 2) * k), 1.5 * k, outline=INK,
+                            width=int(1.4 * k))
+    return smooth(w, h, dr)
 
 
 def boss_desk_img():
-    """사장님 책상: 짙은 원목 + 금테 + 초록 갓 스탠드 + 서류 + 명패."""
-    w, h = SIZE * 1.9, SIZE * 0.62
+    """사장님 책상: 짙은 원목 + 금테 + 초록 갓 스탠드 + 서류 + 앞판 명패. 낮게 (얼굴은 안 가림).
+    그림 맨 위 TOP 만큼은 상판 위로 솟은 스탠드·서류 자리."""
+    TOP = 10
+    w, h = SIZE * 1.9, SIZE * (DESK_H + 0.04)
+    H = h + TOP
     gold = (214, 172, 72, 255)
 
     def dr(g, k):
-        # 스탠드 (책상 위, 오른쪽)
-        lx = w - 18
-        g.line([(lx * k, -1), (lx * k, 9 * k)], fill=INK, width=int(2 * k))
-        g.chord(((lx - 9) * k, -9 * k, (lx + 9) * k, 5 * k), 180, 360, fill=(58, 140, 92, 255), outline=INK, width=int(1.4 * k))
-        # 상판
-        g.rounded_rectangle((0, 8 * k, w * k - 1, 18 * k), 4 * k, fill=INK)
-        g.rounded_rectangle((2 * k, 10 * k, w * k - 3 * k, 16 * k), 3 * k, fill=BOSS_WOOD)
-        g.line([(4 * k, 15 * k), (w * k - 5 * k, 15 * k)], fill=gold, width=int(1.2 * k))
-        # 몸통 + 금테 패널
-        g.rectangle((4 * k, 17 * k, w * k - 5 * k, h * k - 1), fill=INK)
-        g.rectangle((6 * k, 17 * k, w * k - 7 * k, h * k - 1), fill=BOSS_WOOD_DK)
-        for x0 in (12, w / 2 + 4):
-            g.rounded_rectangle((x0 * k, 22 * k, (x0 + w / 2 - 16) * k, (h - 4) * k), 2 * k, outline=gold, width=int(1.4 * k))
-        # 서류 더미 (왼쪽)
-        for i in range(3):
-            g.rectangle(((8 + i) * k, (3 - i * 2.2) * k, (26 + i) * k, (9 - i * 2.2) * k), fill=(250, 248, 240, 255),
+        lx = w - 14                                            # 스탠드 (오른쪽 끝)
+        g.line([(lx * k, 4 * k), (lx * k, (TOP + 1) * k)], fill=INK, width=int(2 * k))
+        g.chord(((lx - 8) * k, -2 * k, (lx + 8) * k, 9 * k), 180, 360, fill=(58, 140, 92, 255), outline=INK,
+                width=int(1.4 * k))
+        for i in range(3):                                     # 서류 더미 (왼쪽 끝)
+            y0 = TOP - 5 - i * 2
+            g.rectangle(((4 + i) * k, y0 * k, (20 + i) * k, (y0 + 5) * k), fill=(250, 248, 240, 255),
                         outline=(150, 140, 130, 255), width=int(1 * k))
-        # 명패 (가운데)
-        g.rounded_rectangle(((w / 2 - 16) * k, 1 * k, (w / 2 + 16) * k, 9 * k), 2 * k, fill=gold, outline=INK, width=int(1.2 * k))
-    im = smooth(w, h + 10, lambda g, k: dr_shift(g, k, dr))
+        g.rounded_rectangle((0, TOP * k, w * k - 1, (TOP + 7) * k), 3 * k, fill=INK)          # 상판
+        g.rounded_rectangle((2 * k, (TOP + 1.8) * k, w * k - 3 * k, (TOP + 5) * k), 2 * k, fill=BOSS_WOOD)
+        g.rectangle((4 * k, (TOP + 6) * k, w * k - 5 * k, H * k - 1), fill=INK)               # 앞판
+        g.rectangle((6 * k, (TOP + 6) * k, w * k - 7 * k, H * k - 1), fill=BOSS_WOOD_DK)
+        g.line([(8 * k, (TOP + 8.5) * k), (w * k - 9 * k, (TOP + 8.5) * k)], fill=gold, width=int(1.2 * k))
+        g.rounded_rectangle(((w / 2 - 15) * k, (TOP + 10) * k, (w / 2 + 15) * k, (H - 1.5) * k), 2 * k, fill=gold,
+                            outline=INK, width=int(1.1 * k))                         # 명패 (앞판)
+    im = smooth(w, H, dr)
     from PIL import ImageDraw
-    ImageDraw.Draw(im).text((im.width / 2, px(15)), "사 장", font=font(6.5 * SC["v"]), fill=INK, anchor="mm")
+    ImageDraw.Draw(im).text((im.width / 2, px((TOP + 10 + H - 1.5) / 2)), "사 장", font=font(6 * SC["v"]), fill=INK,
+                            anchor="mm")
     return im
 
 
@@ -260,12 +257,12 @@ class Office(D.Desk):
             a = self.avs.get(pid)
             if not a or (self.lay and abs(a.x - self.lay["front"]) < 3):
                 self.entering.discard(pid)
-        before = self.last_top
+        if D.WIN and now - self.last_top > 1.5 and not self.cur:
+            self.restack()                                      # Desk 기본 올리기 대신 순서대로
+            self.last_top = now
         super().frame(now)
         self.door_gate()
         self.draw_props(now)
-        if self.last_top != before:                             # 캐릭터 창을 맨 위로 올린 직후 → 책상을 그 위로
-            self.raise_desks()
 
     def seated(self, a):
         """책상 자리에 가만히 있으면 앉은 자세 (사장님은 사장 책상, 사원은 자기 책상)."""
@@ -281,7 +278,7 @@ class Office(D.Desk):
         if a.die_t is None and self.seated(a):
             def sit(make=make):
                 im = make()
-                cut = int(im.height * 0.24)                     # 아랫부분을 잘라 몸이 의자에 내려앉은 것처럼
+                cut = int(im.height * SIT)                      # 살짝만 내려앉음 (책상이 다리를 가림)
                 return im.crop((0, 0, im.width, im.height - cut))
             return ("sit",) + tuple(key), sit, dy
         return key, make, dy
@@ -307,6 +304,14 @@ class Office(D.Desk):
                 w.set_alpha(al)
 
     def raise_avatars(self):
+        self.restack()
+
+    def restack(self):
+        """맨 위로 다시 쌓기 (아래 → 위): 문 · 표지판 · 의자 → 캐릭터 → 책상.
+        다른 '항상 위' 창(메신저 등)이 위로 올라와도 1.5초마다 우리 소품이 다시 보이게."""
+        for k in ("door", "sign", "chair"):
+            if k in self.extra:
+                self.extra[k].raise_top()
         for v in self.views.values():
             for w in v.values():
                 w.raise_top()
@@ -346,7 +351,7 @@ class Office(D.Desk):
             c.image("chair", chair_img)
             self.raise_avatars()
         cw_, ch_ = c.size
-        c.place(self.lay["boss"] * S - cw_ / 2, g - ch_ - px(4))
+        c.place(self.lay["boss"] * S - cw_ / 2, g - ch_ + px(2))
         w = self._xwin("desk_boss")
         new = w.key is None
         w.image("boss2", boss_desk_img)
