@@ -257,8 +257,8 @@ class Office(D.Desk):
             a = self.avs.get(pid)
             if not a or (self.lay and abs(a.x - self.lay["front"]) < 3):
                 self.entering.discard(pid)
-        if D.WIN and now - self.last_top > 1.5 and not self.cur:
-            self.restack()                                      # Desk 기본 올리기 대신 순서대로
+        if D.WIN and now - self.last_top > 0.5 and not self.cur:
+            self.restack()                                      # Desk 기본 올리기 대신 순서대로 (0.5초마다)
             self.last_top = now
         super().frame(now)
         self.door_gate()
@@ -336,8 +336,11 @@ class Office(D.Desk):
         want = 1.0 if (self.door_open or near) else 0.0
         self.door_t += max(-0.09, min(0.12, want - self.door_t))              # 열 땐 조금 빨리, 닫을 땐 천천히
         dt_ = round(self.door_t * 10) / 10
+        new_door = "door" not in self.extra
         w = self._xwin("door")
         w.image(("door", dt_), lambda: door_img(dt_))
+        if new_door:
+            self.restack()
         dw, dh = w.size
         w.place(self.lay["door"] * S - dw / 2, g - dh)
         s = self._xwin("sign")
@@ -372,6 +375,14 @@ class Office(D.Desk):
         for k in [k for k in self.extra if k.startswith("desk") and k not in live]:
             self._xhide(k)
 
+    def loop(self):
+        """Desk.loop 과 같되, 오류를 %APPDATA%\\SnBBoss\\error.log 에 남김 (창 없이 켜면 안 보이니까)."""
+        try:
+            self.frame()
+        except Exception:
+            _log_once()
+        self.root.after(1000 // D.FPS, self.loop)
+
     def clear(self):
         super().clear()
         for k in list(self.extra):
@@ -391,3 +402,22 @@ def _pose_faint(self):
 
 
 D.Avatar.pose = _pose_faint
+
+
+_logged = set()
+
+
+def _log_once():
+    import os, traceback
+    tb = traceback.format_exc()
+    key = tb.strip().splitlines()[-1][:200]
+    if key in _logged:
+        return
+    _logged.add(key)
+    try:
+        d = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBBoss")
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "error.log"), "a", encoding="utf-8") as f:
+            f.write(f"\n[{time.strftime('%Y-%m-%d %H:%M:%S')}] office.frame\n{tb}")
+    except Exception:
+        pass

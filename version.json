@@ -1,14 +1,14 @@
 {
- "version": 5,
- "note": "🪑 앉았을 때 얼굴 안 잘리게 · 🚪 문·사장 책상·의자가 다른 창에 가려지지 않게",
+ "version": 6,
+ "note": "🚪 문이 다른 창에 가려지지 않게 더 자주 다시 쌓기 · 그리기 오류 기록",
  "files": {
-  "boss.py": "e449496b1951dbc1ab18e5b36f36479c6b6a3e9f8acd972c3c5a9bc0dab41be7",
+  "boss.py": "130d2581c4f682073ab5ff589cdf16d76acb32c9b02364b2b670eebf0cdd5dc7",
   "boss_core.py": "d16ec1a7952a0a61b210849b29b07fcd8bc4ffc46ffe88e0f662f9a431c38f1f",
   "boss_ai.py": "5d25875ec993a13645d6e66f2fe9d56514b8a11e90f0f03e5471168dfbbade16",
-  "office.py": "2b9391425be0e019e85fc5eb75fa35d936956db8fc4b2a1730e96856cfa85e9e",
+  "office.py": "cbc97e08e871c2fb00eef0dfea8dd7030ded44383561ea3c0a2869fc0aab760f",
   "desk.py": "220e371e137ef886a8b96e9601aa0993be456372d315ddece07c6521c6a2e479",
   "launcher.py": "0c941f74c405da5216ee5b6ce153bc59f927fc647f5e3c31a925a638e752ae4e",
   "agendas.json": "964552b36af1f96d021714e362b5534c78565a0a74832ad440caa342e2b38177",
-  "안내.txt": "f9198c33805c682303bdeefb2316bf82aef5744bbdd8809cdcf466471f23e986"
+  "안내.txt": "da10266b0c52a6b50f9d298294f61a18aa8ec4222b848095c0e638646f28919f"
  }
 }
