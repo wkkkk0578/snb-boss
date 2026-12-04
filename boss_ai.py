@@ -143,11 +143,15 @@ def _tool(agenda):
                 "required": ["results", "hint_cond", "hint", "public", "yes_line", "weird", "nag"]}}
 
 
-def claude_judge(api_key, model, agenda, text, past=(), persona="평범한 사장님"):
-    """→ (raw 문자열, usage, 판정 dict 또는 None). 도구(verdict) 호출을 강제해 형식이 깨지지 않게."""
+def claude_judge(api_key, model, agenda, text, past=(), persona="평범한 사장님", retry=False):
+    """→ (raw 문자열, usage, 판정 dict 또는 None).
+    verdict 도구를 주고 쓰라고 지시 (도구 강제 tool_choice 는 모델에 따라 거절돼서 쓰지 않음).
+    도구 대신 글로 답하면 글 속 JSON 을 읽는다."""
     system, user = _prompt(agenda, text, past, persona)
+    if retry:
+        user += "\n\n(다른 말 없이 verdict 도구만 호출해서 판정을 제출할 것)"
     body = json.dumps({"model": model, "max_tokens": 900, "system": system,
-                       "tools": [_tool(agenda)], "tool_choice": {"type": "tool", "name": "verdict"},
+                       "tools": [_tool(agenda)],
                        "messages": [{"role": "user", "content": user}]}).encode("utf-8")
     rq = urllib.request.Request(API, data=body, headers={
         "x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
@@ -172,7 +176,12 @@ def judge(agenda, text, api_key="", model=MODEL_BIG, past=(), persona="평범한
     elif key:
         try:
             raw, usage, d = claude_judge(key, model, agenda, text, past, persona)
-            out = _parse(d if d is not None else raw, agenda)
+            try:
+                out = _parse(d if d is not None else raw, agenda)
+            except ValueError:                              # 형식이 안 맞으면 한 번만 다시 물어봄
+                raw, usage2, d = claude_judge(key, model, agenda, text, past, persona, retry=True)
+                usage = {k: usage.get(k, 0) + v if isinstance(v, int) else v for k, v in usage2.items()}
+                out = _parse(d if d is not None else raw, agenda)
             out["src"] = "claude"
         except urllib.error.HTTPError as e:
             err = http_reason(e, model, key)
