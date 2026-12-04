@@ -303,6 +303,20 @@ class Office(D.Desk):
             for w in v.values():
                 w.set_alpha(al)
 
+    def _xwin(self, key, click=True):
+        """소품 창 — 누가 창을 없앴으면(파괴됨) 새로 만듦."""
+        w = self.extra.get(key)
+        if w is not None and hasattr(w, "win"):
+            try:
+                alive = bool(w.win.winfo_exists())
+            except Exception:
+                alive = False
+            if not alive:
+                self.extra.pop(key, None)
+                if key == "door":
+                    self._restack_soon = True
+        return super()._xwin(key, click)
+
     def raise_avatars(self):
         self.restack()
 
@@ -323,7 +337,7 @@ class Office(D.Desk):
                 w.raise_top()
 
     def draw_props(self, now):
-        if getattr(self, "muted", False) or self.props_off or not self.lay:
+        if getattr(self, "muted", False) or self.props_off or not self.lay or not self.avs:   # 시작 화면엔 소품 없음
             for k in [k for k in self.extra if k.startswith(("desk", "door", "sign", "chair"))]:
                 self._xhide(k)
             return

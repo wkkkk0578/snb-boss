@@ -25,7 +25,7 @@ import boss_ai  # noqa: E402
 import desk as deskmod  # noqa: E402
 import office  # noqa: E402
 
-VERSION = "0.7"
+VERSION = "0.8"
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBBoss")
 MAFIA_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -468,7 +468,10 @@ class App:
 
     # ------------------------------------------------ 시작 화면
     def clear(self):
+        """화면 위젯만 지움 — 바탕화면 캐릭터·소품 창(Toplevel)은 건드리지 않음."""
         for w in self.root.winfo_children():
+            if isinstance(w, self.tk.Toplevel):
+                continue
             w.destroy()
 
     def btn(self, parent, text, cmd, color, state=True, small=False):
