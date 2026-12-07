@@ -26,6 +26,12 @@ N_AGENDA = 3
 MAX_PLAYERS = 6           # 쿠리만주(사장님) 를 뺀 캐릭터 6종
 MUTE_SEC = 60             # 사장실 안에서 욕하면 시말서 → 채팅 금지
 KNOCK_GAP = 2.0           # 노크 연타 방지
+TIP_SHARE = 0.5           # 📨 진짜 제보 받고 바로 다음 제안에 채택 → 받은 사람·준 사람 각각 +0.5 (반반)
+TIP_LIE_WIN = 0.3         # 가짜 제보 받고 다음 제안이 반려 → 준 사람 +0.3
+TIP_SEE_THROUGH = 2.0     # 가짜 제보를 의심하고 다른 제안으로 채택 → 받은 사람 +2 (더블)
+TIP_CAUGHT = -1.0         # 그때 가짜를 준 사람 -1 (+ 추리력 감점)
+TIP_TIMEOUT = 20          # 수락·거절을 안 하면 자동 거절 (초)
+TIP_GAP = 15              # 같은 사람에게 다시 제보하려면 (초)
 IDLE_IN = 40              # 사장실에 들어가서 이만큼 제안 안 하면 내보냄 (다른 사람이 못 들어가니까)
 STRESS_NAG = 25           # 잔소리 들으면 스트레스 +
 STRESS_REJECT = 8         # 그냥 반려
@@ -109,7 +115,7 @@ def roll_agenda(a, rng, last=None):
 
 
 def pick_agendas(bank, rng, n=None, recent=(), last_conds=None):
-    """한 판 안건 n 개 — 기획 업무 : 가벼운 안건 = 반반 (3개면 판마다 가벼운 안건 1개 또는 2개).
+    """한 판 안건 n 개 — 기획 업무 30% : 가벼운 안건 70%.
     recent: 최근 판들에 나온 안건 id — 될 수 있으면 다시 안 나오게 뒤로 미룸."""
     n = n or N_AGENDA
     recent = list(recent)
@@ -120,7 +126,8 @@ def pick_agendas(bank, rng, n=None, recent=(), last_conds=None):
     age = lambda a: (len(recent) - recent.index(a["id"])) if a["id"] in recent else 10 ** 6   # 안 나온 것 먼저
     work.sort(key=lambda a: -age(a))
     fun.sort(key=lambda a: -age(a))
-    k_fun = rng.choice([n // 2, n - n // 2]) if fun else 0       # 3개면 1 또는 2 → 평균 반반
+    # 가벼운 안건 70% — 3개면 가벼운 1 · 2 · 3개가 10 · 70 · 20% (평균 2.1개)
+    k_fun = (rng.choices([1, 2, 3], [10, 70, 20])[0] if n == 3 else round(n * 0.7)) if fun else 0
     k_fun = max(n - len(work), min(k_fun, len(fun)))
     out = work[:n - k_fun] + fun[:k_fun]
     rng.shuffle(out)
@@ -161,6 +168,8 @@ class Game:
         self.usage = dict(claude=0, keyword=0, fail=0, in_tok=0, out_tok=0)
         self._lock = threading.Lock()
         self.later = []                                  # (시각, 할 일) — 노크 뒤 "들어와" 처럼 살짝 늦게
+        self.tips, self.tip_seq = {}, 0                  # 📨 제보: id → dict(frm, to, real, cond, text, ag, state, t)
+        self.brain_adj = {}                              # 제보로 생긴 추리력 가감 (pid → [점수])
         self.last_t = now
 
     # ------------------------------------------------ 기록 · 연출
@@ -193,6 +202,11 @@ class Game:
         for p in self.players.values():
             if p["stress"] > 0 and p["faint"] <= now:
                 p["stress"] = max(0.0, p["stress"] - STRESS_DECAY * dt)
+        for t in self.tips.values():                     # 수락·거절 안 하면 자동 거절
+            if t["state"] == "offered" and now - t["t"] > TIP_TIMEOUT:
+                t["state"] = "declined"
+                self.line("priv", f"📨 {self.players[t['to']]['name']}님이 제보에 답하지 않았어요.", to=t["frm"])
+                self.version += 1
         due = [x for x in self.later if x[0] <= now]
         self.later = [x for x in self.later if x[0] > now]
         for _, fn in due:
@@ -225,6 +239,9 @@ class Game:
     def next_agenda(self, now):
         self.ai += 1
         self.queue, self.judging, self.heard, self.acc = [], None, [], None
+        for t in self.tips.values():                     # 안건이 바뀌면 남은 제보는 무효
+            if t["state"] in ("offered", "accepted"):
+                t["state"] = "void"
         for p in self.players.values():
             p["used"], p["lock"], p["inside"] = 0, 0.0, False
         if self.ai >= len(self.agendas):
@@ -256,10 +273,10 @@ class Game:
         if top and top["score"] > 0:
             ties = [p for p in rk if p["score"] == top["score"] and p["used_total"] == top["used_total"]]
             win = " · ".join(p["name"] for p in ties)
-            self.line("sys", f"🏆 결재왕: {win} (채택 {top['score']}개)")
+            self.line("sys", f"🏆 결재왕: {win} ({top['score']:g}점)")
         else:
             self.line("sys", "🏁 오늘은 아무도 결재를 못 받았어요…")
-        self.line("sys", "📊 " + "  ".join(f"{p['name']} {p['score']}개(제안 {p['used_total']}번)" for p in rk))
+        self.line("sys", "📊 " + "  ".join(f"{p['name']} {p['score']:g}점(제안 {p['used_total']}번)" for p in rk))
         self.brain = {pid: self.brain_of(pid) for pid in self.players}
         br = sorted(((b["score"], self.players[pid]["name"]) for pid, b in self.brain.items() if b["score"] is not None),
                     reverse=True)
@@ -310,7 +327,12 @@ class Game:
             score -= 10 * sum(1 for e in es if e.get("weird") or e["src"] in ("stuffed", "swear"))
             per.append(dict(t=a["title"], sc=max(0, min(100, round(score)))))
         total = round(sum(x["sc"] for x in per) / len(per)) if per else None
-        return dict(score=total, per=per, follow=[follow_hit, follow_n])
+        adj = sum(self.brain_adj.get(pid, []))           # 📨 제보: 간파·진짜 공유 +, 거짓말 들킴 -15
+        if total is not None and adj:
+            total = max(0, min(100, total + adj))
+        elif total is None and adj < 0:
+            total = max(0, 50 + adj)
+        return dict(score=total, per=per, follow=[follow_hit, follow_n], tip=adj)
 
     # ------------------------------------------------ 행동
     def propose(self, pid, text, now):
@@ -433,6 +455,99 @@ class Game:
             p["inside"] = False
             self.version += 1
 
+    # ------------------------------------------------ 📨 제보 (진짜 / 가짜)
+    def offer_tip(self, frm, to, real, pick, now):
+        """frm 이 to 에게 제보. real=True 면 pick = 내가 받은 힌트 번호(이번 안건), False 면 pick = 직접 쓴 가짜 문장."""
+        a, f, r = self.agenda, self.players.get(frm), self.players.get(to)
+        if not a or not f or not r or frm == to:
+            return
+        if self.phase != "open":
+            return self.line("priv", "📨 제보는 안건 진행 중에만 줄 수 있어요.", to=frm)
+        if f["mute"] > now:
+            return self.line("priv", "📄 시말서 쓰는 중엔 제보도 못 해요.", to=frm)
+        busy = [t for t in self.tips.values() if t["frm"] == frm and t["to"] == to and
+                (t["state"] in ("offered", "accepted") or now - t["t"] < TIP_GAP)]
+        if busy:
+            return self.line("priv", f"📨 {r['name']}님에게는 조금 있다가 다시 제보할 수 있어요.", to=frm)
+        if real:
+            mine = [h for h in f["hints"] if h["ag"] == a["id"]]
+            try:
+                h = mine[int(pick)]
+            except Exception:
+                return self.line("priv", "📨 줄 수 있는 진짜 힌트가 없어요. 반려될 때 받은 힌트만 진짜로 줄 수 있어요.", to=frm)
+            text, cond = h["text"], h["cond"]
+        else:
+            text, cond = re.sub(r"\s+", " ", str(pick or "")).strip()[:150], None
+            if len(text) < 2:
+                return
+        self.tip_seq += 1
+        tid = self.tip_seq
+        self.tips[tid] = dict(id=tid, frm=frm, to=to, real=bool(real), cond=cond, text=text, ag=a["id"],
+                              state="offered", t=now)
+        self.line("priv", f"📨 {r['name']}님에게 {'진짜' if real else '가짜'} 제보를 보냈어요. (받을지 기다리는 중)", to=frm)
+        self.fx("tip_offer", to, frm=frm, tid=tid)
+        self.version += 1
+
+    def answer_tip(self, pid, tid, accept, now):
+        t = self.tips.get(tid)
+        if not t or t["to"] != pid or t["state"] != "offered":
+            return
+        f = self.players[t["frm"]]
+        if not accept:
+            t["state"] = "declined"
+            self.line("priv", f"📨 {self.players[pid]['name']}님이 제보를 거절했어요.", to=t["frm"])
+            self.version += 1
+            return
+        t["state"] = "accepted"
+        self.line("hint", f"📨 {f['name']}님 제보: {t['text']}", to=pid)
+        self.line("priv", "   진짜일까 가짜일까? 바로 다음 제안 결과로 점수가 정산돼요.", to=pid)
+        self.line("priv", f"📨 {self.players[pid]['name']}님이 제보를 받았어요. 다음 제안 결과를 기다려요.", to=t["frm"])
+        self.fx("tip_got", pid, frm=t["frm"])
+        self.version += 1
+
+    def give(self, pid, delta, why=""):
+        """점수 변화 + 머리 위에 실시간으로 표시."""
+        p = self.players[pid]
+        p["score"] = round(p["score"] + delta, 2)
+        self.fx("score", pid, d=delta, why=why)
+
+    def settle_tips(self, pid, accepted, now):
+        """pid 의 판정이 나오면, 받아 둔 제보를 정산 → (이 사람 결재 점수 배율, 설명들)."""
+        a = self.agenda
+        mine = [t for t in self.tips.values() if t["to"] == pid and t["state"] == "accepted" and t["ag"] == a["id"]]
+        for t in mine:
+            t["state"] = "settled"
+        reals = [t for t in mine if t["real"]]
+        fakes = [t for t in mine if not t["real"]]
+        name = self.players[pid]["name"]
+        gain = 1.0
+        if accepted:
+            if fakes:                                    # 🕵 가짜를 간파하고 다른 제안으로 결재 → 더블, 거짓말한 사람 -1
+                gain = TIP_SEE_THROUGH
+                for t in fakes:
+                    liar = self.players[t["frm"]]
+                    self.give(liar["id"], TIP_CAUGHT, "lie_caught")
+                    self.brain_adj.setdefault(liar["id"], []).append(-15)
+                    self.line("sys", f"🕵 {name}님이 {liar['name']}님의 가짜 제보를 간파하고 결재 성공! "
+                                     f"{name} +{TIP_SEE_THROUGH:g} · {liar['name']} {TIP_CAUGHT:g}")
+                self.brain_adj.setdefault(pid, []).append(+5)
+            elif reals:                                  # 🤝 진짜 제보로 바로 결재 → 반반
+                gain = TIP_SHARE
+                for t in reals:
+                    g = self.players[t["frm"]]
+                    self.give(g["id"], TIP_SHARE, "share")
+                    self.brain_adj.setdefault(g["id"], []).append(+5)
+                    self.line("sys", f"🤝 {g['name']}님 제보로 {name}님 결재! 둘이 반반 (+{TIP_SHARE:g} / +{TIP_SHARE:g})")
+        else:
+            for t in fakes:                              # 🤥 가짜 제보에 넘어가 반려 → 준 사람 +0.3
+                liar = self.players[t["frm"]]
+                self.give(liar["id"], TIP_LIE_WIN, "lie_win")
+                self.brain_adj.setdefault(liar["id"], []).append(+3)
+                self.line("priv", f"🤥 속이기 성공! {name}님이 반려됐어요. (+{TIP_LIE_WIN:g})", to=liar["id"])
+            for t in reals:
+                self.line("priv", f"📨 {name}님이 진짜 제보를 받고도 반려됐어요.", to=t["frm"])
+        return gain
+
     # ------------------------------------------------ 😩 스트레스
     def stress_up(self, p, amt, now):
         p["stress"] = min(100.0, p["stress"] + amt)
@@ -490,8 +605,9 @@ class Game:
                                           raw=r.get("raw"), at=round(now, 1))
         self.log["proposals"].append(entry)
         p["used_total"] += 1
+        gain = self.settle_tips(pid, r["accept"], now)   # 📨 받아 둔 제보 정산
         if r["accept"]:
-            p["score"] += 1
+            self.give(pid, gain, "accept")
             self.acc = pid
             for q in self.players.values():
                 q["inside"] = False
@@ -542,7 +658,11 @@ class Game:
             mine = dict(used=me["used"], max=MAX_TRY, lock=round(max(0.0, me["lock"] - now), 1), q=qpos,
                         mute=round(max(0.0, me["mute"] - now), 1), stress=int(me["stress"]),
                         faint=round(max(0.0, me["faint"] - now), 1), inside=me["inside"],
-                        hints=[h for h in me["hints"]])
+                        hints=[h for h in me["hints"]],
+                        offers=[dict(id=t["id"], frm=t["frm"], n=self.players[t["frm"]]["name"]) for t in self.tips.values()
+                                if t["to"] == pid and t["state"] == "offered"],
+                        sent=[dict(to=t["to"], st=t["state"]) for t in self.tips.values()
+                              if t["frm"] == pid and t["state"] in ("offered", "accepted")])
         reveal = None
         if a and self.phase == "timeout":
             reveal = [dict(t=c["type"], d=c["desc"]) for c in a["conds"]]

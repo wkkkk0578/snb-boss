@@ -25,7 +25,7 @@ import boss_ai  # noqa: E402
 import desk as deskmod  # noqa: E402
 import office  # noqa: E402
 
-VERSION = "0.17"
+VERSION = "0.18"
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBBoss")
 MAFIA_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -238,9 +238,9 @@ class Host:
             if mid in self.members and not (self.game and mid in self.game.players):
                 self.drop(mid)
         elif t == "act" and self.game:
-            self.act(mid, m.get("k"), m.get("text"), m.get("inside"))
+            self.act(mid, m.get("k"), m.get("text"), m.get("inside"), m)
 
-    def act(self, pid, kind, text=None, inside=None):
+    def act(self, pid, kind, text=None, inside=None, m=None):
         g = self.game
         if not g:
             return
@@ -253,6 +253,12 @@ class Host:
             g.knock(pid, now)
         elif kind == "out":
             g.go_out(pid)
+        elif kind == "tip":                                   # 📨 제보 보내기
+            m = m or {}
+            g.offer_tip(pid, m.get("to"), bool(m.get("real")), m.get("pick"), now)
+        elif kind == "tipans":                                # 📨 제보 받기 / 거절
+            m = m or {}
+            g.answer_tip(pid, m.get("tid"), bool(m.get("ok")), now)
 
     def start(self):
         hs = self.humans()
@@ -344,6 +350,11 @@ HELP = [
                  "단어 나열 말고 장소·물건·방법을 하나 정해서 구체적으로!"),
     ("🤫 힌트", "반려되면 나만 보는 '속마음' 힌트 = 조건 하나를 돌려서 말한 것.\n"
               "채팅으로 나눠도 되고, 거짓말해도 됨. 반려 후 10초는 자리에서 고민."),
+    ("📨 제보", "채팅창 「📨 제보」 → 동료에게 진짜(내가 받은 힌트) 또는 가짜(직접 쓰기)를 보냄. 받는 사람은 받기/거절.\n"
+              "받은 사람의 바로 다음 제안으로 정산:\n"
+              "· 진짜 받고 채택 → 둘이 반반 +0.5 / +0.5\n"
+              "· 가짜에 속아 반려 → 준 사람 +0.3\n"
+              "· 가짜를 간파하고 채택 → 받은 사람 +2, 준 사람 -1 (추리력도 깎임)"),
     ("📄 시말서", "사장실 안에서 욕하면 그 말은 다 보이고, 바로 자리로 쫓겨남 + 1분 동안 어디서도 채팅 금지.\n"
                 "사장실 밖에서 한 욕은 괜찮음."),
     ("😩 스트레스", "엉뚱한 제안 → 잔소리 +25 · 반려 +8 · 시말서 +20.\n"
@@ -401,6 +412,7 @@ class App:
         self.desk = office.Office(self.root, on_click=self.desk_click)
         self.desk.anchor = self.desk_anchor
         self.desk.refocus = self.refocus
+        self.desk.offer_cb = self.answer_offer
         if self.cfg.get("debug"):                           # 🔧 점검용 (이 PC config.json 에 "debug": true 일 때만)
             self.desk.diag_path = os.path.join(HERE, "diag.log")
             office.DIAG_ERR = os.path.join(HERE, "diag_error.log")
@@ -509,7 +521,7 @@ class App:
         """방에 같이 보낼 내 추리력 요약 (다른 사람이 내 캐릭터를 눌렀을 때 보임)."""
         s = self.my_stats()
         f = s["follow"]
-        return dict(g=s["games"], a=core.brain_avg(s["scores"]), b=s["best"], k=s["kings"], c=s["accepts"],
+        return dict(g=s["games"], a=core.brain_avg(s["scores"]), b=s["best"], k=s["kings"], c=round(s["accepts"], 1),
                     f=(f[0] * 100 // f[1]) if f[1] else -1)
 
     def open_profile(self, nick, tier, rec=None, mine=False, boss=False):
@@ -767,6 +779,10 @@ class App:
                   width=3, cursor="hand2", activebackground=SOFT).pack(side="left")
         self.b_prop = self.btn(ctl, "📝 제안하기 (↓)", lambda: self.set_pmode(True), GOLD, small=True)
         self.b_prop.pack(side="right")
+        self.b_tip = self.btn(ctl, "📨 제보", self.open_tip, SOFT, small=True)
+        self.b_tip.pack(side="right", padx=(0, self.px(6)))
+        self.offerbar = tk.Frame(self.root, bg="#fff6dc")      # 📨 받은 제보 수락/거절 줄
+        self._offer_key = None
         # 입력 줄
         ent = tk.Frame(self.root, bg=BG)
         ent.pack(side="bottom", fill="x", padx=self.px(8), pady=(self.px(6), self.px(6)))
@@ -777,7 +793,7 @@ class App:
         self.e_chat.pack(side="left", fill="x", expand=True, ipady=self.px(5))
         self.e_chat.bind("<Return>", lambda e: self.send_chat())
         # 채팅
-        box = tk.Frame(self.root, bg=PANEL)
+        box = self.box = tk.Frame(self.root, bg=PANEL)
         box.pack(fill="both", expand=True, padx=self.px(8), pady=(self.px(6), 0))
         sb = tk.Scrollbar(box)
         sb.pack(side="right", fill="y")
@@ -830,6 +846,109 @@ class App:
         t.configure(state="disabled")
         w.bind("<Escape>", lambda e: w.destroy())
         w.bind("<F1>", lambda e: (w.destroy(), "break")[1])
+
+    # ------------------------------------------------ 📨 제보
+    def set_offer_bar(self, o):
+        key = o and o["id"]
+        if key == self._offer_key:
+            return
+        self._offer_key = key
+        for w in self.offerbar.winfo_children():
+            w.destroy()
+        if not o:
+            self.offerbar.pack_forget()
+            return
+        tk = self.tk
+        self.offerbar.pack(fill="x", padx=self.px(8), pady=(self.px(4), 0), before=self.box)
+        tk.Label(self.offerbar, text=f"📨 {o['n']}님이 제보를 주려 해요 (진짜일까 가짜일까?)", bg="#fff6dc", fg=TXT,
+                 font=self.f(10, True)).pack(side="left", padx=self.px(8), pady=self.px(5))
+        self.btn(self.offerbar, "거절", lambda: self.answer_offer(o["id"], False), RED, small=True).pack(
+            side="right", padx=(self.px(4), self.px(6)))
+        self.btn(self.offerbar, "받기", lambda: self.answer_offer(o["id"], True), "#3c9a5f", small=True).pack(side="right")
+
+    def answer_offer(self, tid, ok):
+        self.do_act("tipans", tid=tid, ok=bool(ok))
+        self.desk.offer = None
+        self.set_offer_bar(None)
+
+    def open_tip(self):
+        """📨 제보하기 — 누구에게 · 진짜(내가 받은 힌트) / 가짜(직접 쓰기)."""
+        tk = self.tk
+        v = self.view or {}
+        if v.get("phase") != "open":
+            self.add_line("priv", "📨 제보는 안건 진행 중에만 줄 수 있어요.")
+            return
+        others = [p for p in v.get("players", []) if p["id"] != self.me]
+        if not others:
+            self.add_line("priv", "📨 제보할 동료가 없어요. (혼자 연습)")
+            return
+        ag = (v.get("ag") or {}).get("id")
+        hints = [h for h in ((v.get("me") or {}).get("hints") or []) if h.get("ag") == ag]
+        old = getattr(self, "tipwin", None)
+        try:
+            if old is not None and old.winfo_exists():
+                old.destroy()
+        except Exception:
+            pass
+        w = self.tipwin = tk.Toplevel(self.root)
+        w.title("제보")
+        w.configure(bg=PANEL)
+        w.attributes("-topmost", True)
+        w.resizable(False, False)
+        pad = dict(padx=self.px(14), anchor="w")
+        tk.Label(w, text="📨 제보하기", bg=PANEL, fg=TXT, font=self.f(13, True)).pack(pady=(self.px(10), self.px(2)), **pad)
+        tk.Label(w, text="진짜로 받고 바로 결재 → 둘이 반반 · 가짜에 속아 반려 → 내가 +0.3\n"
+                         "가짜를 간파하고 결재 → 상대 +2, 나 -1 (추리력도 깎임)",
+                 bg=PANEL, fg=SUB, font=self.f(8), justify="left").pack(**pad)
+        tk.Label(w, text="누구에게", bg=PANEL, fg=TXT, font=self.f(10, True)).pack(pady=(self.px(8), 0), **pad)
+        to = tk.StringVar(value=others[0]["id"])
+        for p in others:
+            tk.Radiobutton(w, text=p["n"], variable=to, value=p["id"], bg=PANEL, font=self.f(10),
+                           activebackground=PANEL).pack(padx=self.px(20), anchor="w")
+        tk.Label(w, text="무엇을", bg=PANEL, fg=TXT, font=self.f(10, True)).pack(pady=(self.px(8), 0), **pad)
+        mode = tk.StringVar(value="real" if hints else "fake")
+        real_rb = tk.Radiobutton(w, text="✅ 진짜 — 내가 받은 사장님 속마음", variable=mode, value="real", bg=PANEL,
+                                 font=self.f(10), activebackground=PANEL, state="normal" if hints else "disabled")
+        real_rb.pack(padx=self.px(20), anchor="w")
+        lb = tk.Listbox(w, height=min(4, max(1, len(hints))), font=self.f(9), activestyle="none", exportselection=False,
+                        width=46)
+        for h in hints:
+            lb.insert("end", h["text"][:60] + ("…" if len(h["text"]) > 60 else ""))
+        if hints:
+            lb.selection_set(0)
+            lb.pack(padx=self.px(34), anchor="w", pady=(0, self.px(4)))
+        else:
+            tk.Label(w, text="(이번 안건에서 받은 힌트가 아직 없어요 — 반려되면 생겨요)", bg=PANEL, fg=SUB,
+                     font=self.f(8)).pack(padx=self.px(34), anchor="w")
+        tk.Radiobutton(w, text="🤥 가짜 — 직접 쓰기", variable=mode, value="fake", bg=PANEL, font=self.f(10),
+                       activebackground=PANEL).pack(padx=self.px(20), anchor="w")
+        fe = tk.Entry(w, font=self.f(10), bg=BG, relief="flat", highlightthickness=1, highlightbackground=LINE, width=44)
+        fe.pack(padx=self.px(34), anchor="w", ipady=self.px(3))
+        fe.bind("<FocusIn>", lambda e: mode.set("fake"))
+        if not hints:
+            fe.focus_set()
+
+        def send():
+            if mode.get() == "real":
+                sel = lb.curselection()
+                if not sel:
+                    return
+                self.do_act("tip", to=to.get(), real=True, pick=int(sel[0]))
+            else:
+                txt = fe.get().strip()
+                if len(txt) < 2:
+                    fe.configure(highlightbackground=RED)
+                    return
+                self.do_act("tip", to=to.get(), real=False, pick=txt)
+            w.destroy()
+        row = tk.Frame(w, bg=PANEL)
+        row.pack(fill="x", padx=self.px(14), pady=(self.px(10), self.px(12)))
+        self.btn(row, "보내기", send, ACCENT, small=True).pack(side="right")
+        self.btn(row, "닫기", w.destroy, SOFT, small=True).pack(side="right", padx=self.px(6))
+        w.bind("<Escape>", lambda e: w.destroy())
+        w.update_idletasks()
+        x = max(0, self.root.winfo_rootx() - w.winfo_reqwidth() - self.px(8))
+        w.geometry(f"+{x}+{self.root.winfo_rooty() + self.px(60)}")
 
     def toggle_pin(self):
         self.pinned = not self.pinned
@@ -885,12 +1004,12 @@ class App:
             self.add_line("say", text[:500], self.nick, True)
             self.desk.say(self.me, text[:500])
 
-    def do_act(self, kind, text=None):
+    def do_act(self, kind, text=None, **extra):
         inside = self.desk.inside() if kind == "say" else None
         if self.host:
-            self.host.act(self.me, kind, text, inside)
+            self.host.act(self.me, kind, text, inside, extra)
         else:
-            self.net.send(dict(t="act", id=self.me, k=kind, text=text, inside=inside))
+            self.net.send(dict(t="act", id=self.me, k=kind, text=text, inside=inside, **extra))
 
     def can_propose(self):
         v = self.view or {}
@@ -1123,6 +1242,10 @@ class App:
         if v.get("phase") != "open":
             self.desk.entering.clear()
         me = v.get("me") or {}
+        offers = me.get("offers") or []
+        o = offers[0] if offers else None
+        self.desk.offer = dict(id=o["id"], name=o["n"]) if o else None
+        self.set_offer_bar(o)
         if self.pmode and (v.get("phase") != "open" or me.get("lock", 0) > 0 or me.get("q")):
             self.set_pmode(False)
 
@@ -1138,6 +1261,18 @@ class App:
             d.banner("✅ 결재 완료", f"{name}님 제안 채택!", (140, 230, 150, 255), dim=0.35)
         elif k == "reject":
             d.fx(pid, "flat", 1.6)
+        elif k == "score":                                 # 점수 실시간 — 머리 위로 떠오름
+            dlt = float(e.get("d", 0))
+            txt = (f"+{dlt:g}" if dlt > 0 else f"{dlt:g}") + ("!" if abs(dlt) >= 2 else "")
+            why = e.get("why")
+            if why == "lie_caught":
+                txt = "거짓 " + txt
+            elif why == "lie_win" and pid != self.me:
+                txt = f"+{dlt:g}"                             # 남에겐 이유 없이 숫자만
+            col = (70, 160, 100, 255) if dlt > 0 else (214, 70, 70, 255)
+            if abs(dlt) >= 2:
+                col = (226, 150, 20, 255)
+            d.pop(pid, txt, col)
         elif k == "enter":
             d.entering.add(pid)                            # 🚪 문 열고 사장님 앞까지 걸어 들어감
         elif k == "knock":
@@ -1174,7 +1309,7 @@ class App:
         if v:
             ph = v["phase"]
             for p in v["players"]:
-                sub = f"✅{p['sc']}" if p["sc"] else ""
+                sub = f"✅{p['sc']:g}" if p["sc"] else ""
                 if p.get("faint"):
                     sub = "😵 기절"
                 elif p.get("mute"):
@@ -1296,7 +1431,8 @@ class App:
             self.l_state.configure(text="👀 구경 중")
             self.l_stress.configure(text="")
         ps = sorted(v["players"], key=lambda p: -p["sc"])
-        self.l_score.configure(text="🏅 " + "   ".join(f"{p['n']} {p['sc']}" for p in ps))
+        self.l_score.configure(text="🏅 " + "   ".join(f"{p['n']} {p['sc']:g}" for p in ps))
+        self.b_tip.configure(state="normal" if (ph == "open" and me and len(v["players"]) > 1) else "disabled")
         kn = self.can_knock()
         self.b_prop.configure(state="normal" if (self.can_propose() or kn) else "disabled",
                               text="🚪 노크 (↓)" if kn else "📝 제안하기 (↓)",

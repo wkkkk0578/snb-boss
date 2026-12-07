@@ -158,6 +158,42 @@ def sign_img(text):
     return im
 
 
+def pop_img(text, color):
+    """머리 위로 떠오르는 점수 (+0.5 / +2! / -1)."""
+    f = font(15 * SC["v"])
+    tw = f.getlength(text) / SC["v"]
+    w, h = tw + 20, 26
+
+    def dr(g, k):
+        g.rounded_rectangle((0, 0, w * k - 1, h * k - 1), 12 * k, fill=INK)
+        g.rounded_rectangle((2 * k, 2 * k, w * k - 3 * k, h * k - 3 * k), 10 * k, fill=color)
+    im = smooth(w, h, dr)
+    from PIL import ImageDraw
+    ImageDraw.Draw(im).text((im.width / 2, im.height / 2), text, font=f, fill=(255, 255, 255, 255), anchor="mm")
+    return im
+
+
+def offer_img(name):
+    """📨 제보 받기 팝업 — 왼쪽 반 [수락] · 오른쪽 반 [거절]."""
+    f, fb = font(10 * SC["v"], bold=False), font(10.5 * SC["v"])
+    title = f"{name}님이 제보를 주려 해요"
+    tw = f.getlength(title) / SC["v"]
+    w, h = max(tw + 24, 150), 52
+
+    def dr(g, k):
+        g.rounded_rectangle((0, 0, w * k - 1, h * k - 1), 9 * k, fill=INK)
+        g.rounded_rectangle((2 * k, 2 * k, w * k - 3 * k, h * k - 3 * k), 7.5 * k, fill=(255, 252, 238, 255))
+        g.rounded_rectangle((8 * k, 26 * k, (w / 2 - 4) * k, (h - 7) * k), 5 * k, fill=(70, 160, 100, 255))
+        g.rounded_rectangle(((w / 2 + 4) * k, 26 * k, (w - 8) * k, (h - 7) * k), 5 * k, fill=(200, 90, 90, 255))
+    im = smooth(w, h, dr)
+    from PIL import ImageDraw
+    d = ImageDraw.Draw(im)
+    d.text((im.width / 2, px(14)), title, font=f, fill=INK, anchor="mm")
+    d.text((px((8 + w / 2 - 4) / 2), px((26 + h - 7) / 2)), "받기", font=fb, fill=(255, 255, 255, 255), anchor="mm")
+    d.text((px((w / 2 + 4 + w - 8) / 2), px((26 + h - 7) / 2)), "거절", font=fb, fill=(255, 255, 255, 255), anchor="mm")
+    return im
+
+
 # ---------------------------------------------------------------- 무대
 class Office(D.Desk):
     def __init__(self, root, on_click=None):
@@ -167,6 +203,10 @@ class Office(D.Desk):
         self.door_open = False
         self.door_t = 0.0                                       # 문 열림 정도 (0~1, 부드럽게)
         self.entering = set()                                   # 🚪 "들어와" 듣고 걸어 들어가는 중
+        self.pops = []                                          # 머리 위 점수 [{pid, text, color, t0, n}]
+        self._pop_n = 0
+        self.offer = None                                       # 📨 받은 제보 {id, name} → 내 머리 위 수락/거절
+        self.offer_cb = None
         self.props_off = False                                  # 채팅창을 최소화하면 캐릭터·책상·문 전부 숨김
         self.lay = {}
         self._top_seen = 0.0
@@ -266,6 +306,7 @@ class Office(D.Desk):
         super().frame(now)
         self.door_gate()
         self.draw_props(now)
+        self.draw_pops(now)
 
     def seated(self, a):
         """책상 자리에 가만히 있으면 앉은 자세 (사장님은 사장 책상, 사원은 자기 책상).
@@ -290,6 +331,68 @@ class Office(D.Desk):
                 return im.crop((0, 0, im.width, im.height - cut))
             return ("sit",) + tuple(key), sit, dy
         return key, make, dy
+
+    # ------------------------------------------------ 점수 · 제보 팝업
+    def pop(self, pid, text, color=(70, 160, 100, 255)):
+        self._pop_n += 1
+        self.pops.append(dict(pid=pid, text=text, color=color, t0=time.time(), n=self._pop_n))
+
+    def _head_top(self, a):
+        """캐릭터 이름표(말풍선 포함) 위쪽 y (화면 px)."""
+        v = self.views.get(a.id)
+        S = SC["v"]
+        top = (self.ground - a.y - SIZE) * S
+        if v and v["label"].pos:
+            top = min(top, v["label"].pos[1] - D.MON["y"])
+        return top
+
+    def draw_pops(self, now):
+        S = SC["v"]
+        live = set()
+        off = getattr(self, "muted", False) or self.props_off
+        for p_ in list(self.pops):
+            t = now - p_["t0"]
+            a = self.avs.get(p_["pid"])
+            if t > 2.6 or not a or off or a.id in self.hidden:
+                if t > 2.6 or not a:
+                    self.pops.remove(p_)
+                continue
+            k = f"pop{p_['n']}"
+            live.add(k)
+            new = k not in self.extra
+            w = self._xwin(k)
+            w.image(("pop", p_["text"]), lambda p_=p_: pop_img(p_["text"], p_["color"]))
+            if new:
+                w.raise_top()
+            pw, ph = w.size
+            rise = min(1.0, t / 0.5) * 18 + t * 10
+            w.place(a.x * S - pw / 2, self._head_top(a) - ph - px(4) - rise * S)
+            w.set_alpha(255 if t < 1.9 else max(0, 255 * (2.6 - t) / 0.7))
+        for k in [k for k in self.extra if k.startswith("pop") and k not in live]:
+            self._xhide(k)
+        # 📨 내 머리 위 제보 팝업
+        a = self.avs.get(self.me)
+        if self.offer and a and not off:
+            new = "offer" not in self.extra
+            w = self._xwin("offer", click=False)
+            w.image(("offer", self.offer["id"]), lambda: offer_img(self.offer["name"]))
+            if new:
+                w.bind("<Button-1>", self._offer_click)
+                w.raise_top()
+            ow, oh = w.size
+            bob = math.sin(now * 3) * 2
+            w.place(min(max(0, a.x * S - ow / 2), self.WP - ow), self._head_top(a) - oh - px(6) + bob)
+        else:
+            self._xhide("offer")
+
+    def _offer_click(self, e):
+        w = self.extra.get("offer")
+        if not self.offer or not w:
+            return
+        accept = e.x < w.size[0] / 2
+        if self.offer_cb:
+            self.offer_cb(self.offer["id"], accept)
+        self.offer = None
 
     def door_gate(self):
         """🚪 허락 없이 문을 지나 사장실로 들어가지 못하게 (내 캐릭터만 — 남의 캐릭터는 그 사람 PC 가 막음)."""
@@ -338,6 +441,9 @@ class Office(D.Desk):
             for w in v.values():
                 w.raise_top()
         self.raise_desks()
+        for k, w in list(self.extra.items()):
+            if k == "offer" or k.startswith("pop"):
+                w.raise_top()
 
     def raise_desks(self):
         for k, w in self.extra.items():
