@@ -1,14 +1,14 @@
 {
- "version": 14,
- "note": "💬 말 수 제한 늘림 (제안 200자 · 채팅 300자 · 사장님 힌트·잔소리 더 길게 · 말풍선 8줄)",
+ "version": 15,
+ "note": "⏰ 안건 5분 · 📋 가벼운 안건 25개 추가(기획:가벼운 = 반반) · 다시 나온 안건은 지난번과 다른 정답",
  "files": {
-  "boss.py": "410c799b139232d2c7915d1922548f17b42ea97fc3ed45fc907eae6d3185d9d3",
-  "boss_core.py": "26d3320ed187a022fd71e64abb4d83a0b7bf1bad65e842d1a4eb6c7ea217ae24",
+  "boss.py": "1df52f027a64034ba39d9f88f6e44b8372296814a56f7113b03a7e641a1ef82f",
+  "boss_core.py": "dff6899acfa24f69bd5984114195b9ffb9522aee41973fd06825c132098b67e3",
   "boss_ai.py": "ab5ce525534ae3ced0a6a1dc88b3e18af9323870d49bee3e5cda72b350113eab",
   "office.py": "222f4abef4cd9661f2a3e3c34c49733315b9279fb694c88d48924c19eb113955",
   "desk.py": "025e5a6bd81a83dd65ed759bf68f931bcf8ba2d6401d483ef9a3f12c5d2a27bf",
   "launcher.py": "0c941f74c405da5216ee5b6ce153bc59f927fc647f5e3c31a925a638e752ae4e",
-  "agendas.json": "5b51a47f9df6b8012b8911ce70edb593ab1c05f1f5627bd372fd8b6bfb895da2",
-  "안내.txt": "02792852719749198eb3653c9295c8f25fbef8df9c722f5736d5ba3f621eca8b"
+  "agendas.json": "94f982d4685fc538b9762ba3e2558cca5e88cb1561530ea38d1db64f01df03a3",
+  "안내.txt": "59305b9c2ff505e32473e238ec80cebe68e21bed8871ef457579a08ad4303358"
  }
 }

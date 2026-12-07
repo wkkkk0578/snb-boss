@@ -18,7 +18,7 @@ import time
 
 import boss_ai
 
-TIMES = dict(intro=4, announce=5, open=240, exit=7, timeout=8, end=0)
+TIMES = dict(intro=4, announce=5, open=300, exit=7, timeout=8, end=0)
 MAX_TRY = 5               # 아젠다마다 1인 제안 기회
 THINK_LOCK = 10           # 반려 후 자리에서 고민하는 시간 (초)
 MIN_THINK = 1.6           # 사장님이 생각하는 최소 시간 (바로 답하면 어색함)
@@ -90,20 +90,26 @@ def load_agendas(path=None):
         return []
 
 
-def roll_agenda(a, rng):
-    """안건 은행 한 줄 → 이번 판 조건표. 후보(pool)에서 필수 2 · 금지 1 · 가산점 1 을 무작위로 뽑아
-    같은 안건이 나와도 판마다 사장님 취향이 달라지게."""
+def roll_agenda(a, rng, last=None):
+    """안건 은행 한 줄 → 이번 판 조건표. 후보(pool)에서 필수 2 · 금지 1 · 가산점 1 을 뽑아
+    같은 안건이 나와도 판마다 사장님 취향이 달라지게.
+    last: 이 안건이 지난번에 나왔을 때 쓴 조건 {"must": [...], "ban": [...], "bonus": [...]}
+          → 그때 안 쓴 후보를 먼저 뽑아서, 지난 판 정답을 그대로 말하면 안 통하게."""
     if a.get("conds"):
         return dict(a)
-    p = a["pool"]
-    conds = [dict(c, type="must") for c in rng.sample(p["must"], min(2, len(p["must"])))] + \
-            [dict(c, type="ban") for c in rng.sample(p["ban"], min(1, len(p["ban"])))] + \
-            [dict(c, type="bonus") for c in rng.sample(p.get("bonus", []), min(1, len(p.get("bonus", []))))]
+    p, last = a["pool"], last or {}
+
+    def pick(kind, n):
+        cands = list(p.get(kind, []))
+        rng.shuffle(cands)
+        cands.sort(key=lambda c: c["id"] in last.get(kind, ()))     # 지난번에 안 쓴 것 먼저
+        return [dict(c, type=kind) for c in cands[:min(n, len(cands))]]
+    conds = pick("must", 2) + pick("ban", 1) + pick("bonus", 1)
     return dict({k: v for k, v in a.items() if k != "pool"}, conds=conds)
 
 
-def pick_agendas(bank, rng, n=None, recent=()):
-    """한 판 안건 n 개 — 업무(기획) 안건 위주, 회식·워크숍 같은 가벼운 안건은 많아야 1개.
+def pick_agendas(bank, rng, n=None, recent=(), last_conds=None):
+    """한 판 안건 n 개 — 기획 업무 : 가벼운 안건 = 반반 (3개면 판마다 가벼운 안건 1개 또는 2개).
     recent: 최근 판들에 나온 안건 id — 될 수 있으면 다시 안 나오게 뒤로 미룸."""
     n = n or N_AGENDA
     recent = list(recent)
@@ -114,10 +120,12 @@ def pick_agendas(bank, rng, n=None, recent=()):
     age = lambda a: (len(recent) - recent.index(a["id"])) if a["id"] in recent else 10 ** 6   # 안 나온 것 먼저
     work.sort(key=lambda a: -age(a))
     fun.sort(key=lambda a: -age(a))
-    k_fun = 1 if (fun and rng.random() < 0.6) or len(work) < n else 0
+    k_fun = rng.choice([n // 2, n - n // 2]) if fun else 0       # 3개면 1 또는 2 → 평균 반반
+    k_fun = max(n - len(work), min(k_fun, len(fun)))
     out = work[:n - k_fun] + fun[:k_fun]
     rng.shuffle(out)
-    return [roll_agenda(a, rng) for a in out[:n]]
+    last_conds = last_conds or {}
+    return [roll_agenda(a, rng, last_conds.get(a["id"])) for a in out[:n]]
 
 
 def swear(t):
@@ -131,14 +139,14 @@ def norm(t):
 
 class Game:
     def __init__(self, members, now, api_key="", model=boss_ai.MODEL_BIG, agendas=None, rng=None, notify=None,
-                 recent=()):
+                 recent=(), last_conds=None):
         self.rng = rng or random.Random()
         self.order = [m["id"] for m in members]
         self.players = {m["id"]: dict(id=m["id"], name=m["name"], ch=m.get("ch"), score=0, used=0, used_total=0,
                                       lock=0.0, mute=0.0, hints=[], stress=0.0, faint=0.0,
                                       inside=False, knock_t=0.0, nags=0, in_t=0.0) for m in members}
         bank = list(agendas if agendas is not None else load_agendas())
-        self.agendas = pick_agendas(bank, self.rng, recent=recent)
+        self.agendas = pick_agendas(bank, self.rng, recent=recent, last_conds=last_conds)
         self.persona = self.rng.choice(PERSONAS)
         self.api_key, self.model = api_key, model
         self.notify = notify or (lambda msg: None)       # 방장 화면 알림 (모델 실패 등)
@@ -558,3 +566,9 @@ class Game:
         cost = u["in_tok"] / 1e6 * 3 + u["out_tok"] / 1e6 * 15
         return (f"🤖 이번 판 판정: Sonnet {u['claude']}번 · 키워드 {u['keyword']}번 · 실패 {u['fail']}번"
                 f" · 예상 비용 약 ${cost:.3f}")
+
+
+def used_conds(agendas):
+    """이번 판에 쓴 조건 → {안건 id: {"must": [...], "ban": [...], "bonus": [...]}} (다음에 다른 걸 뽑으려고 기억)."""
+    return {a["id"]: {k: [c["id"] for c in a["conds"] if c["type"] == k] for k in ("must", "ban", "bonus")}
+            for a in agendas}

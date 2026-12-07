@@ -25,7 +25,7 @@ import boss_ai  # noqa: E402
 import desk as deskmod  # noqa: E402
 import office  # noqa: E402
 
-VERSION = "0.14"
+VERSION = "0.15"
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBBoss")
 MAFIA_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -255,10 +255,14 @@ class Host:
         hs = self.humans()
         mem = [dict(id=h, name=self.nick_of(h), ch=self.members[h].get("ch")) for h in hs]
         self.gid = uuid.uuid4().hex[:8]
-        recent = read_json(RECENT, [])
+        rec = read_json(RECENT, {})
+        if isinstance(rec, list):                          # 예전 형식 (안건 id 목록만)
+            rec = {"agendas": rec}
+        recent, last = rec.get("agendas", []), rec.get("conds", {})
         self.game = core.Game(mem, time.time(), api_key=self.api_key, model=self.model,
-                              notify=self.notices.append, recent=recent)
-        write_json(RECENT, (recent + [a["id"] for a in self.game.agendas])[-15:])
+                              notify=self.notices.append, recent=recent, last_conds=last)
+        last.update(core.used_conds(self.game.agendas))
+        write_json(RECENT, {"agendas": (recent + [a["id"] for a in self.game.agendas])[-24:], "conds": last})
         if not self.game.agendas:
             self.game = None
             self.notices.append("🚨 agendas.json 을 못 읽어서 시작할 수 없어요.")
@@ -330,7 +334,7 @@ HELP = [
     ("🚪 들어가기", "왼쪽 사장실 문 앞에서 ↓ 노크 → \"들어와\" 하면 문이 열리고 사장님 앞까지 걸어감.\n"
                  "사장실에는 한 번에 한 명만 — 누가 얘기 중이면 \"잠깐, 지금 얘기 중이야\".\n"
                  "사장실에서 나오면 다시 들어갈 때 또 노크. 들어가서 40초 동안 말 없으면 내보냄."),
-    ("📝 제안", "사장님 책상 앞에서 ↓ → 한 줄 입력 → Enter. 안건마다 4분, 1인 5번.\n"
+    ("📝 제안", "사장님 책상 앞에서 ↓ → 한 줄 입력 → Enter. 안건마다 5분, 1인 5번.\n"
               "다른 사람이 말하는 중이면 줄 서서 기다림. 같은 제안은 기회 차감 없이 돌려보냄."),
     ("🧩 정답 구조", "안건마다 꼭 원하는 것 2개 + 절대 싫은 것 1개 (+ 있으면 좋은 것).\n"
                  "꼭 2개를 모두 만족하고 싫은 게 없으면 채택. 판마다 취향이 새로 바뀜.\n"
