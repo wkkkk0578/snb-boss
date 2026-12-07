@@ -126,9 +126,9 @@ def _parse(d, agenda):
     res = {k: v for k, v in (d.get("results") or {}).items() if k in ids and v in ("met", "violated", "unrelated")}
     if len(res) != len(ids):
         raise ValueError("조건 결과가 빠짐")
-    return dict(results=res, public=str(d.get("public", ""))[:60], hint=str(d.get("hint", ""))[:300],
-                hint_cond=d.get("hint_cond") if d.get("hint_cond") in ids else "", yes_line=str(d.get("yes_line", ""))[:80],
-                weird=bool(d.get("weird")), nag=str(d.get("nag", ""))[:160])
+    return dict(results=res, public=str(d.get("public", ""))[:120], hint=str(d.get("hint", ""))[:500],
+                hint_cond=d.get("hint_cond") if d.get("hint_cond") in ids else "", yes_line=str(d.get("yes_line", ""))[:150],
+                weird=bool(d.get("weird")), nag=str(d.get("nag", ""))[:300])
 
 
 def _tool(agenda):

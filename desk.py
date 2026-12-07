@@ -153,7 +153,7 @@ def draw_runs(im, x, y, text, f, es, fill):
 def bubble_img(text, kind="say", tier=None):
     """말풍선. kind: say(흰) / mafia(붉은) / dead(회청 · 유령). say 는 티어 스킨 (테두리·바탕·무늬)."""
     f, es = font(12.5 * SC["v"], bold=False), 14 * SC["v"]
-    maxw = 190 * SC["v"]
+    maxw = (190 if len(text) <= 60 else 300) * SC["v"]       # 긴 말은 말풍선을 넓게
     paper = {"mafia": MAFIA_PAPER, "dead": GHOST_PAPER}.get(kind, PAPER)
     prefix = {"mafia": "🔪 ", "dead": "👻 "}.get(kind, "")
     text = prefix + text
@@ -168,8 +168,8 @@ def bubble_img(text, kind="say", tier=None):
             else:
                 cur, cw = cur + u, cw + uw
     lines = lines + [cur]
-    if len(lines) > 8:                                        # 너무 길면 … 로 (보통은 미리 두 마디로 나뉨)
-        lines = lines[:8]
+    if len(lines) > 16:                                       # 아주 길면 … 로
+        lines = lines[:16]
         lines[-1] = lines[-1][:-1] + "…"
     lw = [sum(text_w(t, e, f, es) for t, e in runs(l)) for l in lines]
     tw = max(lw + [0]) / SC["v"]
@@ -1083,11 +1083,11 @@ class Avatar:
         return keys or ["서있기"]
 
     def say(self, text, kind="say", sec=6.0):
-        self.bubble, self.bubble_kind = text[:300], kind
+        self.bubble, self.bubble_kind = text[:500], kind
         self.say_t = time.time()
         if self.alive:
             self.hop_t = self.tick
-        self.bubble_until = time.time() + min(14.0, sec + len(text) * 0.06)
+        self.bubble_until = time.time() + min(20.0, sec + len(text) * 0.06)
 
     def jump(self):
         if self.alive and self.y == 0 and self.state != "jump":
