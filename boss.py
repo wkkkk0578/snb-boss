@@ -25,7 +25,7 @@ import boss_ai  # noqa: E402
 import desk as deskmod  # noqa: E402
 import office  # noqa: E402
 
-VERSION = "0.16"
+VERSION = "0.17"
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBBoss")
 MAFIA_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -231,6 +231,9 @@ class Host:
             if m.get("tier") and self.members[mid].get("tier") != m.get("tier"):
                 self.members[mid]["tier"] = str(m["tier"])[:10]
                 self.last_lobby = 0
+            if isinstance(m.get("rec"), dict) and self.members[mid].get("rec") != m["rec"]:
+                self.members[mid]["rec"] = {k: v for k, v in m["rec"].items() if isinstance(v, (int, float))}
+                self.last_lobby = 0
         elif t == "bye":
             if mid in self.members and not (self.game and mid in self.game.players):
                 self.drop(mid)
@@ -294,7 +297,7 @@ class Host:
     def lobby_msg(self):
         return dict(t="lobby", host=self.me, gid=self.gid, started=bool(self.game), build=BUILD,
                     members=[dict(id=h, nick=self.nick_of(h), ch=self.members[h].get("ch"),
-                                 tier=self.members[h].get("tier")) for h in self.humans()],
+                                 tier=self.members[h].get("tier"), rec=self.members[h].get("rec")) for h in self.humans()],
                     llm=bool(self.api_key))
 
     def tick(self, now):
@@ -346,7 +349,8 @@ HELP = [
     ("😩 스트레스", "엉뚱한 제안 → 잔소리 +25 · 반려 +8 · 시말서 +20.\n"
                 "70 넘으면 가끔, 100이면 무조건 15초 쓰러짐. 시간이 지나면 내려감."),
     ("🧠 추리력", "판마다 0~100점: 빨리 채택될수록 · 필수 조건에 가까울수록 · 힌트를 반영할수록 ↑,\n"
-               "엉뚱한 제안·단어 나열·시말서는 ↓. 최근 10판 평균으로 장갑 색."),
+               "엉뚱한 제안·단어 나열·시말서는 ↓. 최근 10판 평균으로 장갑 색.\n"
+               "캐릭터를 클릭하면 그 사람 장갑·추리력 카드 · 채팅창 🧠 버튼 = 내 카드"),
     ("⌨ 조작", "← → 걷기 · Shift/두 번 = 달리기 · ↑ 점프 · ↓ 노크/제안 · Esc 제안 취소 · F1 설명서\n"
              "(채팅 입력칸이 비었을 때) · 채팅창 최소화 = 캐릭터도 숨김"),
 ]
@@ -501,6 +505,90 @@ class App:
     def my_tier(self):
         return core.brain_tier(self.my_stats()["scores"])
 
+    def my_rec(self):
+        """방에 같이 보낼 내 추리력 요약 (다른 사람이 내 캐릭터를 눌렀을 때 보임)."""
+        s = self.my_stats()
+        f = s["follow"]
+        return dict(g=s["games"], a=core.brain_avg(s["scores"]), b=s["best"], k=s["kings"], c=s["accepts"],
+                    f=(f[0] * 100 // f[1]) if f[1] else -1)
+
+    def open_profile(self, nick, tier, rec=None, mine=False, boss=False):
+        """🧠 장갑 · 추리력 카드 (마피아 프로필 카드처럼). 클릭하면 닫힘."""
+        tk = self.tk
+        old = getattr(self, "profwin", None)
+        try:
+            if old is not None and old.winfo_exists():
+                old.destroy()
+        except Exception:
+            pass
+        p = self.profwin = tk.Toplevel(self.root)
+        p.overrideredirect(True)
+        p.attributes("-topmost", True)
+        names = dict([("white", "하얀 장갑 (배치 중)")] + [(t[0], t[1]) for t in core.BRAIN_TIERS])
+        tier = tier if tier in names else "white"
+        c = deskmod.TIER_RGB.get(tier, (180, 180, 190))
+        col = "#%02x%02x%02x" % tuple(c[:3]) if not boss else BOSSC
+        body = tk.Frame(p, bg=PANEL, highlightthickness=2, highlightbackground=col)
+        body.pack(fill="both", expand=True)
+        head = tk.Frame(body, bg=PANEL)
+        head.pack(fill="x", padx=self.px(12), pady=(self.px(10), self.px(4)))
+        if not boss:
+            try:
+                from PIL import ImageTk
+                self._glove_ph = ImageTk.PhotoImage(deskmod.glove_img(tier, 40).resize((self.px(44), self.px(44))),
+                                                    master=self.root)
+                tk.Label(head, image=self._glove_ph, bg=PANEL).pack(side="left", padx=(0, self.px(10)))
+            except Exception:
+                pass
+        nm = tk.Frame(head, bg=PANEL)
+        nm.pack(side="left", fill="x")
+        tk.Label(nm, text=nick + ("  · 나" if mine else ""), bg=PANEL, fg=TXT, font=self.f(13, True), anchor="w").pack(fill="x")
+        tk.Label(nm, text="숨은 취향은 비밀" if boss else names[tier], bg=PANEL, fg=col, font=self.f(10, True),
+                 anchor="w").pack(fill="x")
+        lines = []
+        if boss:
+            lines = ["안건마다 꼭 원하는 것 2개 · 절대 싫은 것 1개가 있어요.", "반려될 때 받는 속마음 힌트로 추리해 보세요."]
+        elif not rec:
+            lines = ["추리력 기록이 아직 없어요 (상대가 옛 버전이면 안 보여요)."]
+        elif not rec.get("g"):
+            lines = ["🧠 아직 기록된 판이 없어요 — 3판 하면 장갑이 정해져요."]
+        else:
+            lines.append(f"🧠 추리력 평균 {rec.get('a', 0)}점 (최근 10판) · 최고 {rec.get('b', 0)}점")
+            lines.append(f"🎮 {rec['g']}판 · 결재왕 {rec.get('k', 0)}번 · 채택 {rec.get('c', 0)}개")
+            if rec.get("f", -1) >= 0:
+                lines.append(f"🤫 힌트 반영률 {rec['f']}%")
+            if mine:
+                lines.append("➡ " + core.brain_next(self.my_stats()["scores"]))
+        if not boss:
+            lines.append("장갑: 하양(배치) → 빨강 → 노랑40 → 초록52 → 파랑64 → 보라74 → 별84")
+        for i, ln in enumerate(lines):
+            last = (not boss) and i == len(lines) - 1
+            tk.Label(body, text=ln, bg=PANEL, fg=SUB if last else TXT, font=self.f(8 if last else 10), anchor="w",
+                     justify="left", wraplength=self.px(270)).pack(fill="x", padx=self.px(14), pady=(self.px(4) if last else 0, 0))
+        tk.Label(body, text="클릭하면 닫혀요", bg=PANEL, fg="#a0a6b4", font=self.f(8), anchor="e").pack(
+            fill="x", padx=self.px(10), pady=(self.px(6), self.px(6)))
+        p.update_idletasks()
+        x = self.root.winfo_rootx() - p.winfo_reqwidth() - self.px(8)
+        if x < 0:
+            x = self.root.winfo_rootx() + self.root.winfo_width() + self.px(8)
+        p.geometry(f"+{x}+{self.root.winfo_rooty() + self.px(120)}")
+        p.bind("<Button-1>", lambda e: p.destroy())
+        for w_ in p.winfo_children():
+            w_.bind("<Button-1>", lambda e: p.destroy())
+        p.after(10000, lambda: p.destroy() if p.winfo_exists() else None)
+
+    def profile_of_id(self, pid):
+        if pid == office.BOSS:
+            return self.open_profile("사장님", None, boss=True)
+        if pid == self.me:
+            return self.open_profile(self.nick, self.my_tier()[0], self.my_rec(), mine=True)
+        for mm in (self.lobby or {}).get("members", []):
+            if mm["id"] == pid:
+                return self.open_profile(mm["nick"], mm.get("tier"), mm.get("rec"))
+        for q in (self.view or {}).get("players", []):
+            if q["id"] == pid:
+                return self.open_profile(q["n"], None, None)
+
     def brain_text(self):
         s = self.my_stats()
         if not s["games"]:
@@ -584,8 +672,10 @@ class App:
                else "🤖 사장님 판정: 키워드  ·  클릭해서 Claude API 키 넣기 (방장만 필요)")
         lk = tk.Label(fr, text=llm, bg=BG, fg=GOLD if key else SUB, font=self.f(9), cursor="hand2")
         lk.pack(side="bottom", pady=(self.px(4), 0))
-        tk.Label(fr, text=self.brain_text(), bg=BG, fg=TXT, font=self.f(10), justify="center").pack(side="bottom",
-                                                                                                    pady=(0, self.px(8)))
+        bl = tk.Label(fr, text=self.brain_text(), bg=BG, fg=TXT, font=self.f(10), justify="center", cursor="hand2")
+        bl.pack(side="bottom", pady=(0, self.px(8)))
+        bl.bind("<Button-1>", lambda e: self.open_profile(self.nick or self.e_nick.get() or "나", self.my_tier()[0],
+                                                          self.my_rec(), mine=True))
         lk.bind("<Button-1>", lambda e: self.ask_key())
         upd = os.environ.get("SNB_UPDATED")
         tk.Label(fr, text=(f"🌟 새 버전으로 업데이트됨 (v{BUILD})" if upd else f"v{VERSION} · 빌드 {BUILD}"),
@@ -613,6 +703,7 @@ class App:
         self.host = Host(self.me, nick, self.net, key, self.model()) if mode != "join" else None
         if self.host:
             self.host.members[self.me]["tier"] = self.my_tier()[0]
+            self.host.members[self.me]["rec"] = self.my_rec()
         self.lobby, self.view, self.gid, self.last_seq = None, None, "", 0
         self.last_from_host = time.time()
         self.status = ("연결 중…", GOLD) if mode != "solo" else ("혼자 연습", SUB)
@@ -629,6 +720,8 @@ class App:
         self.l_room.bind("<Button-1>", lambda e: self.copy_room())
         tk.Button(top, text="✕", command=self.leave, bg=PANEL, fg=SUB, relief="flat", bd=0, font=self.f(11, True),
                   cursor="hand2", activebackground=PANEL).pack(side="right", padx=(0, self.px(8)))
+        tk.Button(top, text="🧠", command=lambda: self.profile_of_id(self.me), bg=PANEL, fg=SUB, relief="flat", bd=0,
+                  font=self.f(10), cursor="hand2", activebackground=PANEL).pack(side="right", padx=self.px(2))
         tk.Button(top, text="?", command=self.open_help, bg=PANEL, fg=SUB, relief="flat", bd=0, font=self.f(11, True),
                   cursor="hand2", activebackground=PANEL).pack(side="right", padx=self.px(2))
         self.b_pin = tk.Button(top, text="📌" if self.pinned else "📍", command=self.toggle_pin, bg=PANEL, fg=SUB,
@@ -873,14 +966,15 @@ class App:
             return "break"
 
     def desk_click(self, pid):
+        """바탕화면 캐릭터 클릭 → 그 사람 장갑 · 추리력 카드 (내 캐릭터면 채팅창도 앞으로)."""
         if pid == self.me:
             try:
                 self.root.deiconify()
                 self.root.lift()
-                self.root.focus_force()
                 self.e_chat.focus_set()
             except Exception:
                 pass
+        self.profile_of_id(pid)
 
     def refocus(self):
         try:
@@ -937,7 +1031,8 @@ class App:
         else:
             if now - self.last_hi > 2:
                 self.last_hi = now
-                self.net.send(dict(t="hi", id=self.me, nick=self.nick, ver=VERSION, build=BUILD, tier=self.my_tier()[0]))
+                self.net.send(dict(t="hi", id=self.me, nick=self.nick, ver=VERSION, build=BUILD, tier=self.my_tier()[0],
+                                   rec=self.my_rec()))
             if self.lobby and now - self.last_from_host > 10:
                 self.status = ("방장 연결이 끊긴 것 같아요…", RED)
             elif not self.lobby and now - self.last_from_host > 8 and self.net.ready:
